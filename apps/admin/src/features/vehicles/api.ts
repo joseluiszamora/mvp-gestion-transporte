@@ -1,0 +1,66 @@
+import { authenticatedRequest } from '../auth/api';
+
+export const vehicleStates = {
+  ACTIVE: 'Activo',
+  MAINTENANCE: 'Mantenimiento',
+  INACTIVE: 'Inactivo',
+  OUT_OF_SERVICE: 'Fuera de servicio',
+} as const;
+
+export type VehicleStatus = keyof typeof vehicleStates;
+export type Vehicle = {
+  id: string;
+  code: string;
+  plate: string;
+  brand: string;
+  model: string;
+  year: number | null;
+  color: string | null;
+  chassis?: string | null;
+  engine?: string | null;
+  capacityKg: string | null;
+  purchasedOn?: string | null;
+  purchaseAmount?: string | null;
+  status: VehicleStatus;
+  notes?: string | null;
+  vehicleType: { id: string; name: string; active: boolean };
+  fuelTypes: { id: string; name: string; active: boolean; unit: { code: string } }[];
+  latestOdometer: { km: number; occurredAt: string } | null;
+};
+
+export type Assignment = {
+  id: string; userId: string; assignedAt: string; revokedAt: string | null;
+  membership: { user: { name: string } };
+};
+export type Document = {
+  id: string; number: string; issuedOn: string | null; expiresOn: string | null;
+  documentType: { id: string; name: string; active: boolean };
+};
+export type Reading = { id: string; km: number; occurredAt: string };
+type Driver = { id: string; name: string; emailNormalized: string };
+type Page<T> = { data: T[]; nextCursor: string | null };
+type Input = Record<string, unknown>;
+
+function pathWithCursor(path: string, cursor?: string, search?: string) {
+  const params = new URLSearchParams({ limit: '25' });
+  if (cursor) params.set('cursor', cursor);
+  if (search) params.set('search', search);
+  return `${path}?${params}`;
+}
+
+export const vehicleApi = {
+  list: (cursor?: string, search?: string) => authenticatedRequest<Page<Vehicle>>(pathWithCursor('/vehicles', cursor, search)),
+  detail: (id: string) => authenticatedRequest<Vehicle>(`/vehicles/${encodeURIComponent(id)}`),
+  save: (data: Input, id?: string) => authenticatedRequest<Vehicle>(
+    id ? `/vehicles/${encodeURIComponent(id)}` : '/vehicles',
+    { method: id ? 'PATCH' : 'POST', body: data },
+  ),
+  assignments: (id: string, cursor?: string) => authenticatedRequest<Page<Assignment>>(pathWithCursor(`/vehicles/${id}/assignments`, cursor)),
+  drivers: (cursor?: string) => authenticatedRequest<Page<Driver>>(pathWithCursor('/vehicles/assignable-users', cursor)),
+  assign: (id: string, userId: string) => authenticatedRequest<unknown>(`/vehicles/${id}/assignments`, { body: { userId } }),
+  revoke: (id: string, userId: string) => authenticatedRequest<void>(`/vehicles/${id}/assignments/${userId}`, { method: 'DELETE' }),
+  documents: (id: string, cursor?: string) => authenticatedRequest<Page<Document>>(pathWithCursor(`/vehicles/${id}/documents`, cursor)),
+  document: (id: string, data: Input) => authenticatedRequest<Document>(`/vehicles/${id}/documents`, { body: data }),
+  odometer: (id: string, cursor?: string) => authenticatedRequest<Page<Reading>>(pathWithCursor(`/vehicles/${id}/odometer`, cursor)),
+  readOdometer: (id: string, data: Input) => authenticatedRequest<Reading>(`/vehicles/${id}/odometer`, { body: data }),
+};

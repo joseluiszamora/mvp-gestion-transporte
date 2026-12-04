@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#f4f8f6, #102320);
+  --foreground: light-dark(#142b26, #edf7f3);
+  --muted-foreground: light-dark(#425e55, #b9d1c9);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+@layer components {
+  .auth-card {
+    @apply rounded-2xl border border-current/15 p-6 shadow-sm sm:p-8;
+    background: light-dark(#ffffff, #152e29);
+  }
+
+  .auth-card label, .auth-card dt {
+    @apply block text-sm font-medium;
+  }
+
+  .auth-card input:not([type="checkbox"]), .auth-card select {
+    @apply mt-2 block w-full rounded-lg border border-current/30 bg-transparent px-3 py-2.5;
+  }
+
+  .auth-card .catalog-check {
+    @apply m-0 size-4 accent-[#176454];
+  }
+
+  .auth-card label:has(.catalog-check) {
+    @apply flex items-center;
+  }
+
+  .auth-card select {
+    background: light-dark(#ffffff, #152e29);
+  }
+
+  .auth-submit {
+    @apply w-full rounded-lg bg-[#176454] px-4 py-3 font-semibold text-white disabled:opacity-50;
+  }
+
+  .auth-link {
+    @apply text-sm font-medium underline underline-offset-4 disabled:opacity-50;
+  }
+
+  .auth-card :is(input, button, select):focus-visible {
+    @apply outline-2 outline-offset-2 outline-current;
+  }
+}

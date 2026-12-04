@@ -1,0 +1,271 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../vehicles/vehicle_screen.dart';
+import 'auth_cubit.dart';
+
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<AuthCubit>().checkOfflineExpiry();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<AuthCubit>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Gestión de Transporte')),
+      body: SafeArea(
+        child: BlocBuilder<AuthCubit, AuthState>(
+          builder: (context, state) {
+            final profile = state.profile;
+            final Widget content = switch (state.phase) {
+              AuthPhase.loading => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              AuthPhase.signedOut => _CredentialsForm(
+                cubit: cubit,
+                state: state,
+              ),
+              AuthPhase.offlineLocked => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Acceso sin conexión',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Confirma tu identidad con el bloqueo de tu dispositivo.',
+                  ),
+                  if (state.error != null) _Notice(state.error!),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: state.busy ? null : cubit.unlock,
+                    child: const Text('Desbloquear'),
+                  ),
+                  TextButton(
+                    onPressed: state.busy ? null : cubit.restore,
+                    child: const Text('Reintentar conexión'),
+                  ),
+                  TextButton(
+                    onPressed: state.busy ? null : cubit.logout,
+                    child: const Text('Cerrar sesión'),
+                  ),
+                ],
+              ),
+              AuthPhase.online || AuthPhase.offline => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Mi perfil',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  if (state.phase == AuthPhase.offline)
+                    const _Notice(
+                      'Sin conexión. Se muestran los últimos datos guardados.',
+                    ),
+                  if (profile != null) ...[
+                    const SizedBox(height: 20),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Nombre'),
+                      subtitle: Text(profile.name),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Correo'),
+                      subtitle: Text(profile.email),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Empresa'),
+                      subtitle: Text(profile.company),
+                    ),
+                    if (profile.roles.isNotEmpty)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Roles'),
+                        subtitle: Text(profile.roles.join(', ')),
+                      ),
+                  ],
+                  if (state.error != null) _Notice(state.error!),
+                  const SizedBox(height: 16),
+                  if (state.phase == AuthPhase.offline)
+                    OutlinedButton(
+                      onPressed: state.busy ? null : cubit.restore,
+                      child: const Text('Reintentar conexión'),
+                    ),
+                  if (state.phase == AuthPhase.online &&
+                      profile != null &&
+                      (profile.permissions.contains('vehicles.read_assigned') ||
+                          profile.permissions.contains('vehicles.read_all')))
+                    OutlinedButton(
+                      onPressed: state.busy
+                          ? null
+                          : () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      VehicleScreen(load: cubit.vehicles),
+                                ),
+                              );
+                            },
+                      child: const Text('Consultar vehículos'),
+                    ),
+                  FilledButton.tonal(
+                    onPressed: state.busy ? null : cubit.logout,
+                    child: const Text('Cerrar sesión'),
+                  ),
+                ],
+              ),
+            };
+            if (state.phase == AuthPhase.loading) return content;
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: content,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _CredentialsForm extends StatefulWidget {
+  const _CredentialsForm({required this.cubit, required this.state});
+
+  final AuthCubit cubit;
+  final AuthState state;
+
+  @override
+  State<_CredentialsForm> createState() => _CredentialsFormState();
+}
+
+class _CredentialsFormState extends State<_CredentialsForm> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    final password = _password.text;
+    _password.clear();
+    await widget.cubit.login(_email.text, password);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = widget.state.busy;
+    final error = widget.state.error;
+    return AutofillGroup(
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Iniciar sesión',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            if (error != null) _Notice(error),
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _email,
+              enabled: !busy,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.username],
+              decoration: const InputDecoration(
+                labelText: 'Correo electrónico',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) => (value ?? '').trim().contains('@')
+                  ? null
+                  : 'Ingresa un correo válido.',
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _password,
+              enabled: !busy,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(
+                labelText: 'Contraseña',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                final length = (value ?? '').length;
+                return length == 0 || length > 128
+                    ? 'Verifica la longitud de la contraseña.'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: busy ? null : _submit,
+              child: Text(busy ? 'Procesando…' : 'Entrar'),
+            ),
+            const _Notice(
+              'Si olvidaste tu contraseña, contacta al administrador de tu empresa.',
+            ),
+            if (widget.state.canRetry)
+              TextButton(
+                onPressed: busy ? null : widget.cubit.restore,
+                child: const Text('Verificar sesión guardada'),
+              ),
+            if (widget.state.canRetry)
+              TextButton(
+                onPressed: busy ? null : widget.cubit.logout,
+                child: const Text('Eliminar sesión guardada'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(padding: const EdgeInsets.only(top: 14), child: Text(text)),
+  );
+}

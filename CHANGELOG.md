@@ -1,4 +1,40 @@
 # Changelog
 
+## En desarrollo — TASK-006
+
+- Gestión web de vehículos y combustibles múltiples, asignación y revocación de conductores, metadatos de documentos y kilometraje histórico.
+- Consulta Android en línea de los vehículos visibles para la sesión.
+- Migración de catálogos aplicada y verificada en Neon.
+
+## En desarrollo — TASK-005
+
+- Catálogos y configuración de empresa en API y panel web, con administración por permiso, paginación y registro de cambios.
+- Baja lógica, jerarquías de categorías validadas y descarga de catálogos activos para la futura sincronización.
+- Seed local repetible con categorías financieras, métodos de pago y unidades iniciales.
+
+## En desarrollo — TASK-004
+
+- Login, perfil y cierre de sesión en web y Android. Cambio de contraseña por un administrador desde el panel web, con revocación de sesiones y auditoría.
+- Sesión Android en almacenamiento seguro y acceso al perfil sin conexión con verificación local y vencimiento de siete días.
+
+## En desarrollo — TASK-003
+
+- Autenticación web y móvil en la API con Argon2id, rotación de refresh y revocación.
+- Permisos por membresía, listado de roles por empresa, auditoría inicial y aprovisionamiento de administrador de desarrollo.
+- Migración aditiva y cobertura de integración para sesiones, cambio administrativo de contraseña y aislamiento.
+
+## En desarrollo — TASK-002
+
+- Esquema y migración inicial de empresas, usuarios y membresías con Prisma y PostgreSQL.
+- Aprovisionamiento local de la empresa inicial, resolución de empresa desde una sesión validada y endpoint de disponibilidad de PostgreSQL.
+- Prueba de integración de aislamiento entre empresas preparada para CI y entornos locales dedicados.
+
+## En desarrollo — TASK-001
+
+- Base del monorepo con API Express y TypeScript, web React con Vite y Tailwind y aplicación Flutter para Android.
+- Health HTTP y contrato OpenAPI 3.1 para las rutas iniciales.
+- Configuración reproducible de PostgreSQL local con Docker Compose, lockfiles y flujos independientes de GitHub Actions.
+
 ## 0.1.0 — especificación inicial
-- Decisiones, arquitectura, módulos, contratos y backlog de arranque. Sin implementación todavía.
+
+- Decisiones, arquitectura, módulos, contratos y backlog de arranque.

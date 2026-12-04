@@ -1,0 +1,51 @@
+name: API, web y PostgreSQL
+
+on:
+  push:
+    branches: [develop, main]
+    paths: &paths
+      - 'apps/api/**'
+      - 'apps/admin/**'
+      - 'packages/**'
+      - 'infra/docker/**'
+      - 'package*.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.mjs'
+      - '.nvmrc'
+      - '.gitignore'
+      - '.env.example'
+      - '.github/workflows/node.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    env:
+      POSTGRES_DB: transporte_test
+      DATABASE_URL: postgresql://transporte_dev:transporte_local_only@127.0.0.1:5432/transporte_test
+      TENANCY_TEST_DATABASE_URL: postgresql://transporte_dev:transporte_local_only@127.0.0.1:5432/transporte_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: docker compose --env-file .env.example -f infra/docker/compose.yaml up -d --wait --wait-timeout 60
+      - name: Verificar PostgreSQL
+        run: docker compose --env-file .env.example -f infra/docker/compose.yaml exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT 1"'
+      - run: npm run db:migrate -w @transporte/api
+      - run: npm run test:tenancy -w @transporte/api
+      - run: npm run test:auth -w @transporte/api
+      - run: npm run test:catalogs -w @transporte/api
+      - run: npm run test:vehicles -w @transporte/api
+      - if: always()
+        run: docker compose --env-file .env.example -f infra/docker/compose.yaml down -v

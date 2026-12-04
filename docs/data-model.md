@@ -1,27 +1,27 @@
 # Modelo de datos lógico
-Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos comunes created_at/updated_at donde corresponda. Tablas de dominio con company_id obligatorio, salvo identidades globales. FK con restricción de borrado; índices por empresa y filtros. Diseñar migración Prisma en tareas correspondientes, no es un schema ejecutable.
+Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos comunes created_at/updated_at donde corresponda. Tablas de dominio con company_id obligatorio, salvo identidades globales. FK con restricción de borrado; índices por empresa y filtros. La migración de TASK-002 implementa `companies`, `users` y `company_users` en el [esquema Prisma](../apps/api/prisma/schema.prisma). TASK-003 añade sesiones, roles, permisos y la bitácora inicial. TASK-005 añade configuración y catálogos de empresa. TASK-006 implementa vehículos, combustibles de cada vehículo, asignaciones, lecturas y metadatos de documentos. Las tablas de los demás módulos se incorporan en sus tareas correspondientes.
 
 | Tabla | Campos principales (además de id) | Restricciones |
 |---|---|---|
 | companies | name, legal_name, nit, timezone, active | una activa inicialmente |
-| company_settings | company_id, logo_attachment_id, contact, smtp_config_ref | unique company_id; secretos fuera de DB o cifrados |
+| company_settings | company_id, contact | company_id es la clave primaria; logo_attachment_id corresponde al módulo de archivos |
 | users | email_normalized, password_hash, name, active | email unique |
-| company_users | company_id, user_id, active | unique company/user |
+| company_users | company_id, user_id, active | unique company/user e índice por user_id |
 | roles | company_id, code, name | unique company/code |
 | permissions | code, description | unique code |
 | user_roles | company_id, user_id, role_id | unique triple; FK membresía |
 | role_permissions | role_id, permission_id | unique pair |
-| sessions | company_id, user_id, refresh_hash, family_id, expires_at, revoked_at, device_id | rotación/reuso revoca familia |
-| password_reset_tokens | user_id, token_hash, expires_at, used_at | único hash |
+| sessions | company_id, user_id, access_hash, access_expires_at, refresh_hash, family_id, client, expires_at, consumed_at, revoked_at | una generación vigente por familia; el reuso revoca la familia |
+| password_reset_tokens | user_id, token_hash, expires_at, used_at | tabla histórica de la migración de autenticación; el flujo de esta versión no la usa |
 | devices | company_id, user_id, installation_id, last_seen_at | unique company/user/installation |
 | vehicle_types | company_id, name, active | unique company/name |
-| vehicles | company_id, code, plate, brand, model, year, color, chassis, engine, capacity_kg, purchased_on, purchase_amount, status, notes | unique company/plate y code |
+| vehicles | company_id, vehicle_type_id, code, plate, brand, model, year, color, chassis, engine, capacity_kg, purchased_on, purchase_amount, status, notes | unique company/plate y code |
 | vehicle_users | company_id, vehicle_id, user_id, assigned_at, revoked_at | una asignación activa por pareja |
 | fuel_types | company_id, name, unit_id, active | unique company/name |
 | vehicle_fuel_types | company_id, vehicle_id, fuel_type_id | unique pareja |
 | document_types | company_id, name, active | catálogo |
-| vehicle_documents | company_id, vehicle_id, document_type_id, number, issued_on, expires_on, attachment_id | fechas coherentes |
-| vehicle_odometer_logs | company_id, vehicle_id, km, occurred_at, source_movement_id, created_by, voided_at | km >=0; orden cronológico validado |
+| vehicle_documents | company_id, vehicle_id, document_type_id, number, issued_on, expires_on | fechas coherentes; los comprobantes y archivos corresponden a TASK-007 |
+| vehicle_odometer_logs | company_id, vehicle_id, km, occurred_at, created_by, voided_at | km >=0; orden cronológico validado; source_movement_id se incorpora con movimientos financieros |
 | financial_categories | company_id, type, parent_id, name, kind, active | parent mismo tipo/empresa, sin ciclos; kind GENERAL/FUEL/PART |
 | payment_methods | company_id, name, active | catálogo |
 | suppliers | company_id, name, contact, active | opcional |

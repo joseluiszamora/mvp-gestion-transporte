@@ -1,6 +1,6 @@
 # Roadmap de implementación
 
-Todas las tareas están pendientes. Orden recomendado por dependencia; no ejecutar en paralelo cambios de esquema incompatibles.
+El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquema incompatibles se ejecutan de forma secuencial.
 
 | Fase | Tareas | Meta verificable |
 |---|---|---|
@@ -16,12 +16,12 @@ Todas las tareas están pendientes. Orden recomendado por dependencia; no ejecut
 ## Backlog
 | ID | Tarea | Dependencias | Estado |
 |---|---|---|---|
-| TASK-001 | Inicializar monorepo | — | Pendiente |
-| TASK-002 | Tenencia y esquema base | 001 | Pendiente |
-| TASK-003 | Autenticación backend | 002 | Pendiente |
-| TASK-004 | Login web y móvil | 003 | Pendiente |
-| TASK-005 | Catálogos y configuración | 003 | Pendiente |
-| TASK-006 | Vehículos y asignaciones | 004,005 | Pendiente |
+| TASK-001 | Inicializar monorepo | — | En validación |
+| TASK-002 | Tenencia y esquema base | 001 | Validada |
+| TASK-003 | Autenticación backend | 002 | En validación |
+| TASK-004 | Login web y móvil | 003 | Validada en desarrollo |
+| TASK-005 | Catálogos y configuración | 003 | Validada en desarrollo |
+| TASK-006 | Vehículos y asignaciones | 004,005 | En validación |
 | TASK-007 | Archivos privados | 006 | Pendiente |
 | TASK-008 | Infraestructura offline | 004,005,006 | Pendiente |
 | TASK-009 | Finanzas backend | 005,006,008 | Pendiente |

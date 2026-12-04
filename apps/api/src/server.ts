@@ -1,0 +1,22 @@
+import { createApp } from './app.js';
+import { createDatabase } from './infrastructure/database.js';
+import { createAuthService } from './modules/auth/auth-service.js';
+import { createCatalogService } from './modules/catalogs/catalog-service.js';
+import { createVehicleService } from './modules/vehicles/vehicle-service.js';
+
+const host = process.env.API_HOST ?? '127.0.0.1';
+const port = Number(process.env.API_PORT ?? '3000');
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error('API_PORT debe ser un entero entre 1 y 65535.');
+}
+
+const databaseUrl = process.env.DATABASE_URL;
+const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
+const origins = new Set((process.env.WEB_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean));
+const auth = database ? { service: createAuthService(database), catalogs: createCatalogService(database), vehicles: createVehicleService(database), origins } : undefined;
+const app = createApp(database && (() => database.$queryRaw`SELECT 1`), auth);
+
+app.listen(port, host, () => {
+  console.info(`API disponible en http://${host}:${port}`);
+});

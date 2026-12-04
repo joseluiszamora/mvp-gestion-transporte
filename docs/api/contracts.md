@@ -4,10 +4,10 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 | Método y ruta | Uso |
 |---|---|
 | POST /auth/login, /auth/refresh, /auth/logout | sesión |
-| POST /auth/password/forgot, /auth/password/reset | recuperación |
 | GET /auth/me, /auth/sessions | perfil/sesiones |
 | DELETE /auth/sessions/:id | revocar |
-| GET/POST /users, PATCH /users/:id | admin |
+| GET /users, PATCH /users/:id/password | consultar usuarios y cambiar contraseñas con permiso administrativo |
+| POST /users, PATCH /users/:id | gestión general de usuarios prevista |
 | GET/POST /roles, PATCH /roles/:id | permisos |
 | GET/POST /vehicles, GET/PATCH /vehicles/:id | vehículos |
 | GET/POST /vehicles/:id/assignments | asignaciones |
@@ -37,4 +37,52 @@ Ejemplo ficticio. Para ingreso usar incomeMode SERVICE/DAILY; para repuestos usa
 ## Sync
 POST /sync/push recibe operations [{operationId,entityId,action:"CREATE_MOVEMENT",payload}]; cada operación transaccional independiente, devuelve [{operationId,status:"APPLIED"|"REPLAYED"|"REJECTED"|"RETRY",entityId,version,error?}]. Mismo ID con payload diferente -> conflicto. Límite inicial 50 operaciones. Pull con cursor opaco devuelve cambios autorizados y nextCursor/hasMore; resetRequired para cursor inválido o cambio de permisos, snapshot filtrado. Revocación de asignaciones elimina caché visible, conserva cola rechazada protegida. No enviar datos de otra empresa ni cambios no autorizados. Idempotencia también en creación online e importación.
 
-OpenAPI ejecutable se genera y valida en TASK-001 y tareas de cada módulo; este documento define el contrato lógico, no promete endpoints ya existentes.
+La API publica el [contrato OpenAPI base](../../packages/contracts/openapi.json) en `GET /api/v1/openapi.json`.
+
+`GET /api/v1/health` devuelve `200` con `{"status":"ok"}` cuando responde el proceso HTTP.
+
+`GET /api/v1/ready` devuelve `200` con `{"status":"ready"}` si la API puede consultar PostgreSQL y `503` con `{"status":"unavailable"}` en caso contrario. Los endpoints de negocio de la tabla corresponden a las tareas de cada módulo.
+
+## Autenticación implementada
+
+| Ruta | Solicitud y respuesta |
+|---|---|
+| `POST /auth/login` | JSON con `email`, `password` y `client` igual a `web` o `mobile`. Devuelve access y vencimientos. |
+| `POST /auth/refresh` | Web envía `{"client":"web"}`; móvil agrega `refreshToken` al cuerpo. Devuelve la nueva generación de tokens. |
+| `POST /auth/logout` | Misma entrada que refresh. Revoca la familia y devuelve 204. |
+| `GET /auth/me` | Bearer access. Devuelve usuario, empresa, roles y permisos efectivos. |
+| `GET /auth/sessions` | Bearer access. Hasta 100 familias activas de la sesión actual, con `id` estable y marca `current`. |
+| `DELETE /auth/sessions/{id}` | Bearer access. Revoca una familia propia y devuelve 204. Los IDs fuera del alcance devuelven 404. |
+| `GET /users` | Bearer access y permiso `users.password.reset`. Pagina los usuarios activos de la empresa con `cursor` y `limit`. |
+| `PATCH /users/{id}/password` | Bearer access, permiso `users.password.reset`, origen web autorizado y `X-CSRF-Protection: 1`. Recibe `password` de 12 a 128 caracteres. Devuelve 204 tras cambiarla y revocar las sesiones. |
+| `GET /roles` | Bearer access y permiso `roles.read`. Listado de la empresa activa con `cursor` y `limit`. |
+
+En web, login, refresh y logout requieren un `Origin` de la lista autorizada y `X-CSRF-Protection: 1`. Usar `credentials: 'include'` para recibir y enviar la cookie `Secure`, `HttpOnly` y `SameSite=Strict`. El access se mantiene en memoria. En móvil, el refresh se recibe en el cuerpo y debe almacenarse con el almacenamiento seguro de la plataforma en TASK-004.
+
+El access dura hasta 15 minutos y la familia vence a los 30 días desde el login. La rotación invalida la generación anterior. Repetir un refresh consumido revoca la familia, por lo que el cliente debe serializar los refrescos.
+
+El cambio de contraseña devuelve 404 para usuarios fuera del alcance y 409 para cuentas con membresías en varias empresas. Si el administrador cambia su propia contraseña, vuelve a iniciar sesión.
+
+## Catálogos y configuración
+
+Toda consulta usa el Bearer access y la empresa de la sesión. Los catálogos admitidos son `financial-categories`, `payment-methods`, `units`, `fuel-types`, `vehicle-types`, `document-types` y `suppliers`.
+
+| Ruta | Comportamiento |
+|---|---|
+| `GET /catalogs` | Instantánea de los siete catálogos activos para sincronización posterior. Omite contactos de proveedores. |
+| `GET /catalogs/{catalog}` | Página de registros activos con `cursor` y `limit`. El permiso `catalogs.manage` habilita `includeInactive=true`. |
+| `GET /catalogs/{catalog}/{id}` | Registro de la empresa, incluso si está inactivo. El contacto de proveedor exige `catalogs.manage`. |
+| `POST /catalogs/{catalog}` | Crea un registro. Requiere `catalogs.manage`. |
+| `PATCH /catalogs/{catalog}/{id}` | Edita o cambia `active`. Requiere `catalogs.manage`. |
+| `GET/PATCH /settings/company` | Consulta o edita nombre, razón social, NIT y contacto. Requiere `catalogs.manage`. La zona horaria se devuelve para consulta. |
+
+Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`. La API rechaza campos ajenos al catálogo. Los combustibles requieren `unitId`. Las unidades requieren `code`. Las categorías requieren `type` al crearse y admiten `kind` y `parentId`. El tipo y la clase de una categoría se fijan al crearla. Las dependencias inválidas devuelven 422 y los nombres o códigos duplicados devuelven 409. Las bajas dejan el registro consultable por ID.
+
+## Vehículos y asignaciones
+
+- `GET /vehicles` admite paginación, búsqueda por placa o código y filtro por estado. `GET /vehicles/{id}` devuelve el detalle visible para la sesión. Un conductor con `vehicles.read_assigned` solo ve los vehículos de sus asignaciones vigentes. `vehicles.read_all` habilita la consulta de la flota de la empresa.
+- `POST /vehicles` y `PATCH /vehicles/{id}` requieren `vehicles.manage`. El servidor normaliza placa y código, valida tipos y combustibles de la misma empresa y devuelve los importes y capacidades decimales como strings. Los estados se editan sin borrar el vehículo.
+- `GET /vehicles/assignable-users` lista conductores activos de la empresa para el administrador de flota. `POST /vehicles/{id}/assignments` recibe `userId` y devuelve la asignación vigente si se repite. `DELETE /vehicles/{id}/assignments/{userId}` devuelve 204 y conserva el historial.
+- `POST /vehicles/{id}/documents` recibe UUID `id`, `documentTypeId`, `number` y fechas opcionales `issuedOn` y `expiresOn`. `POST /vehicles/{id}/odometer` recibe UUID `id`, `km` entero y `occurredAt` con zona horaria. Repetir una operación con el mismo UUID y datos devuelve el registro existente. Cambiar datos para ese mismo UUID devuelve 409.
+- `GET /vehicles/{id}/odometer` pagina del instante más reciente al más antiguo. Una lectura histórica debe respetar los kilometrajes inmediatamente anterior y posterior. `GET /vehicles/{id}/documents` se limita a quienes tienen permiso para consultar la flota completa.
+- Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`.

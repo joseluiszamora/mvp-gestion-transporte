@@ -1,0 +1,45 @@
+{
+  "name": "@transporte/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "build": "tsc",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "predb:seed": "npm run db:generate",
+    "db:seed": "prisma db seed",
+    "predev": "npm run db:generate",
+    "pretypecheck": "npm run db:generate",
+    "prebuild": "npm run db:generate",
+    "pretest:tenancy": "npm run db:generate",
+    "test:tenancy": "node --import tsx --test test/integration/tenancy.test.mjs",
+    "predb:provision-admin": "npm run db:generate",
+    "db:provision-admin": "node --env-file-if-exists=../../.env --import tsx prisma/provision-admin.ts",
+    "pretest:auth": "npm run db:generate",
+    "test:auth": "node --import tsx --test test/integration/auth.test.mjs",
+    "pretest:catalogs": "npm run db:generate",
+    "test:catalogs": "node --import tsx --test test/integration/catalogs.test.mjs",
+    "pretest:vehicles": "npm run db:generate",
+    "test:vehicles": "node --import tsx --test test/integration/vehicles.test.mjs"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@transporte/contracts": "0.1.0",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "@types/express": "5.0.6",
+    "prisma": "7.10.1",
+    "tsx": "4.23.15"
+  }
+}

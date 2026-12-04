@@ -1,0 +1,225 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:local_auth/local_auth.dart';
+
+typedef Json = Map<String, dynamic>;
+typedef SessionTokens = ({String access, String refresh});
+
+class AuthProblem implements Exception {
+  const AuthProblem(
+    this.message, {
+    this.network = false,
+    this.invalid = false,
+    this.expired = false,
+  });
+
+  final String message;
+  final bool network;
+  final bool invalid;
+  final bool expired;
+}
+
+class AuthApi {
+  AuthApi(Uri base)
+    : _http = Dio(
+        BaseOptions(
+          baseUrl: base.toString(),
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 12),
+          sendTimeout: const Duration(seconds: 10),
+        ),
+      );
+
+  final Dio _http;
+
+  Future<Json> _request(
+    String path, {
+    Json? body,
+    String? bearer,
+    Json? query,
+  }) async {
+    try {
+      final response = await _http.request<Object?>(
+        path,
+        data: body,
+        queryParameters: query,
+        options: Options(
+          method: body == null ? 'GET' : 'POST',
+          headers: bearer == null ? null : {'Authorization': 'Bearer $bearer'},
+          followRedirects: false,
+        ),
+      );
+      return response.data as Json? ?? {};
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final response = error.response?.data;
+      final message = response is Json ? response['message'] : null;
+      final network = switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError => true,
+        _ => false,
+      };
+      throw AuthProblem(
+        message is String
+            ? message
+            : network
+            ? 'No se pudo conectar. Verifica tu conexión.'
+            : 'No se pudo completar la solicitud.',
+        network: network,
+        invalid: status == 401 || status == 403,
+        expired: status == 401,
+      );
+    }
+  }
+
+  SessionTokens _tokens(Json json) => (
+    access: json['accessToken'] as String,
+    refresh: json['refreshToken'] as String,
+  );
+
+  Future<SessionTokens> login(String email, String password) async => _tokens(
+    await _request(
+      '/auth/login',
+      body: {'client': 'mobile', 'email': email.trim(), 'password': password},
+    ),
+  );
+
+  Future<SessionTokens> renew(String refresh) async => _tokens(
+    await _request(
+      '/auth/refresh',
+      body: {'client': 'mobile', 'refreshToken': refresh},
+    ),
+  );
+
+  Future<AuthProfile> profile(String bearer) async =>
+      AuthProfile.fromJson(await _request('/auth/me', bearer: bearer));
+
+  Future<Json> vehicles(String bearer, String? cursor) => _request(
+    '/vehicles',
+    bearer: bearer,
+    query: {'limit': 25, 'cursor': ?cursor},
+  );
+
+  Future<void> logout(String refresh) async {
+    await _request(
+      '/auth/logout',
+      body: {'client': 'mobile', 'refreshToken': refresh},
+    );
+  }
+}
+
+class AuthProfile {
+  AuthProfile.fromJson(this.json)
+    : name = (json['user'] as Json)['name'] as String,
+      email = (json['user'] as Json)['emailNormalized'] as String,
+      company = (json['company'] as Json)['name'] as String,
+      roles = List<String>.from(json['roles'] as List),
+      permissions = List<String>.from(json['permissions'] as List? ?? const []);
+
+  final Json json;
+  final String name;
+  final String email;
+  final String company;
+  final List<String> roles;
+  final List<String> permissions;
+}
+
+typedef BootClock = ({int boot, int elapsedMs});
+
+class OfflineAccess {
+  static const window = Duration(days: 7);
+  static const _clock = MethodChannel('com.gestiontransporte/auth_clock');
+  final LocalAuthentication _localAuth = LocalAuthentication();
+
+  Future<BootClock?> clock() async {
+    try {
+      final value = await _clock.invokeMapMethod<String, int>('sample');
+      final boot = value?['boot'];
+      final elapsed = value?['elapsedMs'];
+      return boot == null || elapsed == null
+          ? null
+          : (boot: boot, elapsedMs: elapsed);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<bool> unlock() => _localAuth.authenticate(
+    localizedReason: 'Confirma tu identidad para acceder sin conexión.',
+    persistAcrossBackgrounding: true,
+  );
+
+  Duration remaining(BootClock? anchor, BootClock? current) {
+    if (anchor == null ||
+        current == null ||
+        anchor.boot != current.boot ||
+        current.elapsedMs < anchor.elapsedMs) {
+      return Duration.zero;
+    }
+    final remaining =
+        window.inMilliseconds - (current.elapsedMs - anchor.elapsedMs);
+    return Duration(milliseconds: remaining > 0 ? remaining : 0);
+  }
+}
+
+class SavedSession {
+  const SavedSession({required this.refresh, this.profile, this.anchor});
+
+  factory SavedSession.fromJson(Json json) {
+    final saved = json['profile'];
+    final boot = json['boot'];
+    final elapsed = json['elapsedMs'];
+    return SavedSession(
+      refresh: json['/auth/refresh'] as String,
+      profile: saved is Json ? AuthProfile.fromJson(saved) : null,
+      anchor: boot is int && elapsed is int
+          ? (boot: boot, elapsedMs: elapsed)
+          : null,
+    );
+  }
+
+  final String refresh;
+  final AuthProfile? profile;
+  final BootClock? anchor;
+
+  Json toJson() => {
+    '/auth/refresh': refresh,
+    if (profile != null) 'profile': profile!.json,
+    if (anchor != null) 'boot': anchor!.boot,
+    if (anchor != null) 'elapsedMs': anchor!.elapsedMs,
+  };
+}
+
+class SessionStorage {
+  SessionStorage(Uri endpoint)
+    : _key = 'auth_session_v1_${Uri.encodeComponent(endpoint.toString())}';
+
+  final String _key;
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+
+  Future<SavedSession?> read() async {
+    final raw = await _storage.read(key: _key);
+    if (raw == null) return null;
+    try {
+      return SavedSession.fromJson(jsonDecode(raw) as Json);
+    } on FormatException {
+      await clear();
+      return null;
+    } on TypeError {
+      await clear();
+      return null;
+    }
+  }
+
+  Future<void> save(SavedSession session) =>
+      _storage.write(key: _key, value: jsonEncode(session.toJson()));
+
+  Future<void> clear() => _storage.delete(key: _key);
+}

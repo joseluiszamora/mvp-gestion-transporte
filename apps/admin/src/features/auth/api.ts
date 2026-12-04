@@ -1,0 +1,94 @@
+export type Account = { id: string; emailNormalized: string; name: string };
+export type Profile = {
+  user: Account;
+  company: { id: string; name: string };
+  roles: string[];
+  permissions: string[];
+};
+
+type Session = { accessToken: string; accessExpiresAt: string };
+type AccountPage = { data: Account[]; nextCursor: string | null };
+type RequestOptions = { body?: unknown; method?: 'POST' | 'PATCH' | 'DELETE'; accessToken?: string };
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+
+async function request<T>(path: string, { body, method, accessToken }: RequestOptions = {}): Promise<T> {
+  const response = await fetch(`${apiBase}${path}`, {
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
+    credentials: 'include',
+    cache: 'no-store',
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(body !== undefined || method === 'DELETE' ? { 'X-CSRF-Protection': '1' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, typeof error.message === 'string' ? error.message : 'No se pudo completar la solicitud.');
+  }
+  return response.status === 204 ? undefined as T : response.json();
+}
+
+async function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (navigator.locks) return await navigator.locks.request('transporte:auth-session', operation);
+  return operation();
+}
+
+let session: Session | undefined;
+let restoring: Promise<Profile> | undefined;
+
+async function renew() {
+  session = undefined;
+  session = await request<Session>('/auth/refresh', { body: { client: 'web' } });
+  return session;
+}
+
+export function authenticatedRequest<T>(path: string, options: RequestOptions = {}) {
+  return withSessionLock(async () => {
+    const expired = !session || Date.parse(session.accessExpiresAt) <= Date.now();
+    const current = expired ? await renew() : session!;
+    try {
+      return await request<T>(path, { ...options, accessToken: current.accessToken });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      const renewed = await renew();
+      return request<T>(path, { ...options, accessToken: renewed.accessToken });
+    }
+  });
+}
+
+export const authApi = {
+  login: (email: string, password: string) => withSessionLock(async () => {
+    session = await request<Session>('/auth/login', { body: { client: 'web', email, password } });
+    return request<Profile>('/auth/me', { accessToken: session.accessToken });
+  }),
+  restore: () => restoring ??= withSessionLock(async () => {
+    const current = await renew();
+    return request<Profile>('/auth/me', { accessToken: current.accessToken });
+  }).finally(() => { restoring = undefined; }),
+  logout: () => withSessionLock(async () => {
+    await request<void>('/auth/logout', { body: { client: 'web' } });
+    session = undefined;
+  }),
+  clearAccess: () => { session = undefined; },
+  accounts: (cursor?: string) => authenticatedRequest<AccountPage>(
+    `/users?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+  ),
+  changePassword: (id: string, password: string) => authenticatedRequest<void>(
+    `/users/${encodeURIComponent(id)}/password`,
+    { method: 'PATCH', body: { password } },
+  ),
+};
+
+export function errorMessage(error: unknown) {
+  return error instanceof ApiError ? error.message : 'No se pudo conectar. Verifica tu conexión e inténtalo de nuevo.';
+}

@@ -1,0 +1,50 @@
+import openapi from '@transporte/contracts/openapi.json' with { type: 'json' };
+import express from 'express';
+import { createAuthRouter, createRolesRouter, createUsersRouter } from './modules/auth/auth-router.js';
+import type { AuthService } from './modules/auth/auth-service.js';
+import { createCatalogRouter, createCompanySettingsRouter } from './modules/catalogs/catalog-router.js';
+import type { CatalogService } from './modules/catalogs/catalog-service.js';
+import { createVehicleRouter } from './modules/vehicles/vehicle-router.js';
+import type { VehicleService } from './modules/vehicles/vehicle-service.js';
+
+type AuthOptions = { service: AuthService; origins: ReadonlySet<string>; catalogs?: CatalogService; vehicles?: VehicleService };
+
+export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.get('/api/v1/health', (_request, response) => {
+    response.json({ status: 'ok' });
+  });
+
+  app.get('/api/v1/ready', async (_request, response) => {
+    response.set('Cache-Control', 'no-store');
+    if (checkDatabase) {
+      try {
+        await checkDatabase();
+        response.json({ status: 'ready' });
+        return;
+      } catch {
+        // Keep database errors and connection details out of the HTTP response.
+      }
+    }
+    response.status(503).json({ status: 'unavailable' });
+  });
+
+  app.get('/api/v1/openapi.json', (_request, response) => {
+    response.json(openapi);
+  });
+
+  if (auth) {
+    app.use('/api/v1/auth', createAuthRouter(auth.service, auth.origins));
+    app.use('/api/v1/roles', createRolesRouter(auth.service, auth.origins));
+    app.use('/api/v1/users', createUsersRouter(auth.service, auth.origins));
+    if (auth.vehicles) app.use('/api/v1/vehicles', createVehicleRouter(auth.service, auth.vehicles, auth.origins));
+    if (auth.catalogs) {
+      app.use('/api/v1/catalogs', createCatalogRouter(auth.service, auth.catalogs, auth.origins));
+      app.use('/api/v1/settings', createCompanySettingsRouter(auth.service, auth.catalogs, auth.origins));
+    }
+  }
+
+  return app;
+}
