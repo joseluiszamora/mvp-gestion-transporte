@@ -1,0 +1,37 @@
+# Roadmap de implementación
+
+Todas las tareas están pendientes. Orden recomendado por dependencia; no ejecutar en paralelo cambios de esquema incompatibles.
+
+| Fase | Tareas | Meta verificable |
+|---|---|---|
+| 0 | 001–002 | Base reproducible y aislamiento |
+| 1 | 003–004 | Acceso web y Android seguro |
+| 2 | 005–007 | Vehículos, catálogos y archivos |
+| 3 | 008 | Infraestructura offline probada |
+| 4 | 009–011 | Registro financiero usable web/móvil |
+| 5 | 012–014 | Combustible, repuestos e histórico |
+| 6 | 015–016 | Reportes y seguridad |
+| 7 | 017 | Producción validada |
+
+## Backlog
+| ID | Tarea | Dependencias | Estado |
+|---|---|---|---|
+| TASK-001 | Inicializar monorepo | — | Pendiente |
+| TASK-002 | Tenencia y esquema base | 001 | Pendiente |
+| TASK-003 | Autenticación backend | 002 | Pendiente |
+| TASK-004 | Login web y móvil | 003 | Pendiente |
+| TASK-005 | Catálogos y configuración | 003 | Pendiente |
+| TASK-006 | Vehículos y asignaciones | 004,005 | Pendiente |
+| TASK-007 | Archivos privados | 006 | Pendiente |
+| TASK-008 | Infraestructura offline | 004,005,006 | Pendiente |
+| TASK-009 | Finanzas backend | 005,006,008 | Pendiente |
+| TASK-010 | Finanzas web | 009 | Pendiente |
+| TASK-011 | Finanzas móvil offline | 007,008,009 | Pendiente |
+| TASK-012 | Combustible | 009,010,011 | Pendiente |
+| TASK-013 | Repuestos | 009,010,011 | Pendiente |
+| TASK-014 | Importación Excel | 009,012,013 | Pendiente |
+| TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
+| TASK-016 | Auditoría y hardening | 015 | Pendiente |
+| TASK-017 | Preparación producción | 016 | Pendiente |
+
+Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

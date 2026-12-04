@@ -1,0 +1,14 @@
+# Instrucciones para agentes de desarrollo
+- Leer README y los documentos afectados antes de modificar código. Trabajar una tarea a la vez; no ampliar alcance sin decisión registrada.
+- Monorepo: apps/api (Express TS/Prisma), apps/admin (React Vite TS/Tailwind/shadcn), apps/mobile (Flutter Android/BLoC/Drift), packages/contracts, packages/shared, infra, docs.
+- TypeScript estricto; módulos por dominio; controladores delgados, servicios con reglas y repositorios para persistencia. Validar entradas en servidor; no confiar en la UI.
+- Empresa y actor provienen de sesión validada; aplicar alcance en toda consulta y descarga, incluidos reportes e importaciones. Probar acceso cruzado. Nunca aceptar company_id como autorización.
+- Dinero: Decimal en PostgreSQL, strings decimales en JSON y aritmética decimal exacta en clientes. No float para cálculos monetarios. BOB; fechas de negocio America/La_Paz.
+- UUID en servidor y móvil; no duplicar movimientos por reintentos. Transacciones para movimientos, detalles, auditoría y registro de idempotencia. No borrar movimientos sincronizados.
+- No guardar secretos, tokens o datos reales en Git; no registrar contraseñas ni tokens en logs. Usar .env.example. Seeds únicamente desarrollo/pruebas, con guardas.
+- No ejecutar migraciones destructivas ni deploy de producción sin autorización. Usar migraciones versionadas, revisar SQL y probar rollback operativo/restauración.
+- Web accesible y responsive, claro/oscuro; Flutter con estados vacío, error, carga y offline. No borrar cola al cerrar sesión; aislarla por usuario y empresa.
+- Tareas: rama feature/TASK-XXX-descripcion; PR hacia develop, main para versiones estables. Esta estrategia es propuesta. No hacer push, merge o despliegue sin autorización.
+- Validaciones a crear en TASK-001: npm run lint, typecheck, test, build; flutter analyze y flutter test. Ejecutar las aplicables y documentar resultados reales, no fingir pruebas.
+- Actualizar roadmap, CHANGELOG y contratos si cambia comportamiento; registrar decisiones nuevas en decisions.md. No marcar tarea terminada si faltan criterios de aceptación.
+- Prioridad: seguridad e integridad financiera > sincronización confiable > interfaz. Si hay contradicción, decisiones aprobadas prevalecen; reportar ambigüedad.
