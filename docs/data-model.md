@@ -28,7 +28,7 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 | payment_methods | company_id, name, active | catálogo |
 | suppliers | company_id, name, contact, active | opcional |
 | units_of_measure | company_id, code, name, active | catálogo |
-| financial_movements | company_id, type, income_mode, vehicle_id?, category_id, payment_method_id, supplier_id?, amount, description?, reference?, operation_date, occurred_at?, status, created_by, updated_by?, voided_by?, voided_at?, void_reason?, device_id?, version, import_batch_id?, external_id? | amount >0; ACTIVE/VOIDED; mode SERVICE/DAILY solo ingreso; vehicle obligatorio para transporte |
+| financial_movements | company_id, type, income_mode, vehicle_id?, category_id, payment_method_id, supplier_id?, amount, description?, reference?, operation_date, occurred_at?, status, created_by, updated_by?, voided_by?, voided_at?, void_reason?, version, creation_hash | amount >0; ACTIVE/VOIDED; mode SERVICE/DAILY solo ingreso; vehículo obligatorio para ingreso; referencias compuestas por empresa; ID estable e hash para reintentos |
 | financial_movement_items | company_id, movement_id, name, quantity, unit_price, subtotal, brand?, warranty_until?, installed_on?, installation_km? | qty >0, price >=0, suma = movimiento PART |
 | fuel_records | company_id, movement_id, fuel_type_id, quantity, unit_price, odometer_km, full_tank, station? | unique movement_id; cantidad >0; combustible admitido; total coherente |
 | attachments | company_id, movement_id?, vehicle_id?, storage_key, mime, size, checksum, created_by, status | propietario autorizado; exactamente un propietario lógico salvo logo de empresa |
@@ -46,3 +46,4 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 - Estados de negocio ACTIVE/VOIDED distintos de estado local de sincronización. Version inicia en 1, incremento en modificación/anulación; conflicto 409.
 - Índices: movimientos(company_id,operation_date,status), (company_id,vehicle_id,operation_date), (company_id,category_id,operation_date), auditoría(company_id,created_at), cambios(company_id,sequence). Índice unique parcial para external_id no nulo por empresa/origen y asignaciones activas; revisar SQL de migración.
 - Catálogos desactivados permanecen consultables históricamente; no permitir nuevas operaciones con elementos inactivos salvo importación histórica explícitamente validada por admin.
+- TASK-009 implementa el movimiento común y categorías GENERAL. `financial_movement_items`, `fuel_records` y el enlace del kilometraje con el movimiento se incorporan con TASK-012/TASK-013 para conservar detalle y total en una sola transacción.

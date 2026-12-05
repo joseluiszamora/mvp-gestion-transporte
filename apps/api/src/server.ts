@@ -7,6 +7,7 @@ import { createPrivateStorage } from './modules/files/private-storage.js';
 import { createVehicleFiles } from './modules/vehicles/vehicle-files.js';
 import { createVehicleService } from './modules/vehicles/vehicle-service.js';
 import { createSyncService } from './modules/sync/sync-service.js';
+import { createMovementService } from './modules/movements/movement-service.js';
 
 const host = process.env.API_HOST ?? '127.0.0.1';
 const port = Number(process.env.API_PORT ?? '3000');
@@ -25,12 +26,22 @@ const origins = new Set((process.env.WEB_ALLOWED_ORIGINS ?? '').split(',').map((
 const fileRoot = process.env.FILE_STORAGE_DIR?.trim();
 if (fileRoot && !isAbsolute(fileRoot)) throw new Error('FILE_STORAGE_DIR debe ser una ruta absoluta al volumen privado.');
 
-const auth = database ? {
+const catalogs = database ? createCatalogService(database) : undefined;
+const vehicles = database ? createVehicleService(database) : undefined;
+const movements = database ? createMovementService(database) : undefined;
+const sync = database && catalogs && vehicles && movements
+  ? createSyncService(database, catalogs, vehicles, {
+    CREATE_MOVEMENT: (tx, actor, operation, requestId) => movements.createFromSync(tx, actor, operation, requestId),
+  }, syncCursorSecret)
+  : undefined;
+
+const auth = database && catalogs && vehicles && movements ? {
   service: createAuthService(database),
-  catalogs: createCatalogService(database),
-  vehicles: createVehicleService(database),
+  catalogs,
+  vehicles,
+  movements,
   vehicleFiles: fileRoot ? createVehicleFiles(database, createPrivateStorage(fileRoot)) : undefined,
-  sync: createSyncService(database, createCatalogService(database), createVehicleService(database), {}, syncCursorSecret),
+  sync,
   origins,
 } : undefined;
 const app = createApp(database && (() => database.$queryRaw`SELECT 1`), auth);

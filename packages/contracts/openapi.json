@@ -2962,6 +2962,93 @@
         }
       }
     },
+    "/movements": {
+      "get": {
+        "operationId": "listMovements",
+        "summary": "Listar movimientos activos con filtros y alcance de sesión",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
+          { "name": "cursor", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["INCOME", "EXPENSE"] } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["ACTIVE", "VOIDED"] } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "vehicleId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "categoryId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "paymentMethodId", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Página de movimientos autorizados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementPage" } } } },
+          "400": { "description": "Filtros inválidos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthError" } } } },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso de consulta requerido" }
+        }
+      },
+      "post": {
+        "operationId": "createMovement",
+        "summary": "Registrar un movimiento financiero idempotente",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CsrfProtection" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementCreate" } } } },
+        "responses": {
+          "201": { "description": "Movimiento creado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
+          "200": { "description": "Reintento con el mismo ID y contenido", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
+          "400": { "description": "Solicitud inválida" },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso u origen rechazado" },
+          "409": { "description": "ID ya utilizado o regla de servicio/jornada en conflicto" },
+          "422": { "description": "Referencia o regla de negocio inválida" }
+        }
+      }
+    },
+    "/movements/{id}": {
+      "get": {
+        "operationId": "getMovement",
+        "summary": "Consultar un movimiento dentro del alcance autorizado",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/MovementId" }],
+        "responses": {
+          "200": { "description": "Movimiento", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso de consulta requerido" },
+          "404": { "description": "Movimiento fuera del alcance" }
+        }
+      },
+      "patch": {
+        "operationId": "updateMovement",
+        "summary": "Corregir un movimiento con control de versión y auditoría",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/MovementId" }, { "$ref": "#/components/parameters/CsrfProtection" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementPatch" } } } },
+        "responses": {
+          "200": { "description": "Movimiento corregido", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
+          "400": { "description": "Solicitud inválida" },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso u origen rechazado" },
+          "404": { "description": "Movimiento fuera del alcance" },
+          "409": { "description": "Versión obsoleta", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthError" } } } },
+          "422": { "description": "Referencia o regla de negocio inválida" }
+        }
+      }
+    },
+    "/movements/{id}/void": {
+      "post": {
+        "operationId": "voidMovement",
+        "summary": "Anular un movimiento sin borrar el historial",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/MovementId" }, { "$ref": "#/components/parameters/CsrfProtection" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementVoid" } } } },
+        "responses": {
+          "200": { "description": "Movimiento anulado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
+          "400": { "description": "Solicitud inválida" },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso u origen rechazado" },
+          "404": { "description": "Movimiento fuera del alcance" },
+          "409": { "description": "Versión obsoleta o movimiento ya anulado" }
+        }
+      }
+    },
     "/sync/devices": {
       "post": {
         "operationId": "registerSyncDevice",
@@ -3079,6 +3166,20 @@
     }
   },
   "components": {
+    "parameters": {
+      "MovementId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "CsrfProtection": {
+        "name": "X-CSRF-Protection",
+        "in": "header",
+        "required": true,
+        "schema": { "const": "1" }
+      }
+    },
     "schemas": {
       "AuthError": {
         "type": "object",
@@ -3088,6 +3189,10 @@
           },
           "message": {
             "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
           },
           "requestId": {
             "type": "string",
@@ -4505,6 +4610,91 @@
           "data",
           "nextCursor"
         ],
+        "additionalProperties": false
+      },
+      "Movement": {
+        "type": "object",
+        "required": ["id", "type", "category", "paymentMethod", "amount", "operationDate", "status", "createdBy", "version"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
+          "vehicle": { "type": ["object", "null"], "properties": { "id": { "type": "string", "format": "uuid" }, "code": { "type": "string" }, "plate": { "type": "string" } }, "required": ["id", "code", "plate"], "additionalProperties": false },
+          "category": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" }, "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] }, "kind": { "type": "string", "enum": ["GENERAL", "FUEL", "PART"] } }, "required": ["id", "name", "type", "kind"], "additionalProperties": false },
+          "paymentMethod": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
+          "supplier": { "type": ["object", "null"], "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
+          "amount": { "type": "string", "pattern": "^[0-9]{1,12}\\.[0-9]{2}$" },
+          "description": { "type": ["string", "null"], "maxLength": 500 },
+          "reference": { "type": ["string", "null"], "maxLength": 120 },
+          "operationDate": { "type": "string", "format": "date" },
+          "occurredAt": { "type": ["string", "null"], "format": "date-time" },
+          "status": { "type": "string", "enum": ["ACTIVE", "VOIDED"] },
+          "createdBy": { "type": "string", "format": "uuid" },
+          "updatedBy": { "type": ["string", "null"], "format": "uuid" },
+          "voidedBy": { "type": ["string", "null"], "format": "uuid" },
+          "voidedAt": { "type": ["string", "null"], "format": "date-time" },
+          "voidReason": { "type": ["string", "null"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      },
+      "MovementCreate": {
+        "type": "object",
+        "required": ["id", "type", "categoryId", "paymentMethodId", "amount", "operationDate"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "UUID estable para reintentar la misma operación." },
+          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
+          "vehicleId": { "type": ["string", "null"], "format": "uuid" },
+          "categoryId": { "type": "string", "format": "uuid" },
+          "paymentMethodId": { "type": "string", "format": "uuid" },
+          "supplierId": { "type": ["string", "null"], "format": "uuid" },
+          "amount": { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$" },
+          "description": { "type": ["string", "null"], "maxLength": 500 },
+          "reference": { "type": ["string", "null"], "maxLength": 120 },
+          "operationDate": { "type": "string", "format": "date" },
+          "occurredAt": { "type": ["string", "null"], "format": "date-time" }
+        },
+        "additionalProperties": false
+      },
+      "MovementPatch": {
+        "type": "object",
+        "required": ["expectedVersion", "reason"],
+        "properties": {
+          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
+          "vehicleId": { "type": ["string", "null"], "format": "uuid" },
+          "categoryId": { "type": "string", "format": "uuid" },
+          "paymentMethodId": { "type": "string", "format": "uuid" },
+          "supplierId": { "type": ["string", "null"], "format": "uuid" },
+          "amount": { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$" },
+          "description": { "type": ["string", "null"], "maxLength": 500 },
+          "reference": { "type": ["string", "null"], "maxLength": 120 },
+          "operationDate": { "type": "string", "format": "date" },
+          "occurredAt": { "type": ["string", "null"], "format": "date-time" },
+          "expectedVersion": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+        },
+        "additionalProperties": false
+      },
+      "MovementVoid": {
+        "type": "object",
+        "required": ["expectedVersion", "reason"],
+        "properties": {
+          "expectedVersion": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+        },
+        "additionalProperties": false
+      },
+      "MovementPage": {
+        "type": "object",
+        "required": ["data", "nextCursor"],
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/Movement" } },
+          "nextCursor": { "type": ["string", "null"], "format": "uuid" }
+        },
         "additionalProperties": false
       },
       "SyncDeviceInput": {

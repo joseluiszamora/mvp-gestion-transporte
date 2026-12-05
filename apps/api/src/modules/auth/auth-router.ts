@@ -23,7 +23,12 @@ type Locals = { requestId: string; actor: Actor };
 type Handler = RequestHandler<Request['params'], unknown, unknown, Request['query'], Locals>;
 
 export class AuthError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: Record<string, unknown>,
+  ) {
     super(message);
   }
 }
@@ -126,7 +131,12 @@ export const authErrors: ErrorRequestHandler = (error, _request, response, next)
       : new AuthError(500, 'INTERNAL_ERROR', 'No se pudo completar la solicitud.');
   const requestId = response.locals.requestId ?? randomUUID();
   if (failure.status === 500) console.error('Error interno de autenticación', { requestId });
-  response.status(failure.status).json({ code: failure.code, message: failure.message, requestId });
+  response.status(failure.status).json({
+    code: failure.code,
+    message: failure.message,
+    ...(failure.details ? { details: failure.details } : {}),
+    requestId,
+  });
 };
 
 export function createAuthRouter(service: AuthService, origins: ReadonlySet<string>) {

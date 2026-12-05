@@ -23,27 +23,29 @@ model Company {
   auditLogs   AuditLog[]
   syncChanges SyncChange[]
 
-  settings CompanySettings?
-  vehicleTypes VehicleType[]
-  documentTypes DocumentType[]
-  paymentMethods PaymentMethod[]
-  suppliers Supplier[]
-  units UnitOfMeasure[]
-  fuelTypes FuelType[]
+  settings            CompanySettings?
+  vehicleTypes        VehicleType[]
+  documentTypes       DocumentType[]
+  paymentMethods      PaymentMethod[]
+  suppliers           Supplier[]
+  units               UnitOfMeasure[]
+  fuelTypes           FuelType[]
   financialCategories FinancialCategory[]
+  financialMovements  FinancialMovement[]
 
   vehicles Vehicle[]
+
   @@map("companies")
 }
 
 model User {
-  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  emailNormalized String        @unique @map("email_normalized")
-  passwordHash    String        @map("password_hash")
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  emailNormalized String               @unique @map("email_normalized")
+  passwordHash    String               @map("password_hash")
   name            String
-  active          Boolean       @default(true)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  active          Boolean              @default(true)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships     CompanyUser[]
   resetTokens     PasswordResetToken[]
 
@@ -58,15 +60,19 @@ model CompanyUser {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  roles   UserRole[]
-  sessions Session[]
-  devices Device[]
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  roles          UserRole[]
+  sessions       Session[]
+  devices        Device[]
   syncOperations SyncOperation[]
 
-  vehicleAssignments VehicleUser[]
-  odometerReadings VehicleOdometerLog[]
+  vehicleAssignments        VehicleUser[]
+  odometerReadings          VehicleOdometerLog[]
+  createdFinancialMovements FinancialMovement[]  @relation("FinancialMovementCreator")
+  updatedFinancialMovements FinancialMovement[]  @relation("FinancialMovementUpdater")
+  voidedFinancialMovements  FinancialMovement[]  @relation("FinancialMovementVoider")
+
   @@unique([companyId, userId])
   @@index([userId])
   @@map("company_users")
@@ -114,13 +120,13 @@ model PasswordResetToken {
 }
 
 model Role {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @map("company_id") @db.Uuid
   code        String
   name        String
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   users       UserRole[]
   permissions RolePermission[]
 
@@ -169,6 +175,9 @@ model AuditLog {
   entityType String   @map("entity_type")
   entityId   String   @map("entity_id") @db.Uuid
   requestId  String   @map("request_id") @db.Uuid
+  beforeData Json?    @map("before") @db.JsonB
+  afterData  Json?    @map("after") @db.JsonB
+  reason     String?
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   company    Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -188,101 +197,108 @@ enum FinancialKind {
 }
 
 model CompanySettings {
-  companyId String @id @map("company_id") @db.Uuid
-  contact String?
+  companyId String   @id @map("company_id") @db.Uuid
+  contact   String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@map("company_settings")
 }
 
 model VehicleType {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   vehicles Vehicle[]
+
   @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("vehicle_types")
 }
 
 model DocumentType {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   documents VehicleDocument[]
+
   @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("document_types")
 }
 
 model PaymentMethod {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String              @map("company_id") @db.Uuid
+  name      String
+  active    Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements FinancialMovement[]
 
+  @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("payment_methods")
 }
 
 model Supplier {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  contact String?
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String              @map("company_id") @db.Uuid
+  name      String
+  active    Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements FinancialMovement[]
+  contact   String?
 
+  @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("suppliers")
 }
 
 model UnitOfMeasure {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  code String
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String     @map("company_id") @db.Uuid
+  name      String
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code      String
   fuelTypes FuelType[]
 
-  @@index([companyId, active, id])
   @@unique([companyId, id])
   @@unique([companyId, code])
+  @@index([companyId, active, id])
   @@map("units_of_measure")
 }
 
 model FuelType {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  unitId String @map("unit_id") @db.Uuid
-  unit UnitOfMeasure @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String        @map("company_id") @db.Uuid
+  name      String
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  unitId    String        @map("unit_id") @db.Uuid
+  unit      UnitOfMeasure @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   vehicles VehicleFuelType[]
+
   @@unique([companyId, id])
   @@index([companyId, active, id])
   @@index([companyId, unitId])
@@ -290,23 +306,75 @@ model FuelType {
 }
 
 model FinancialCategory {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String @map("company_id") @db.Uuid
-  name String
-  active Boolean @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  type FinancialType
-  kind FinancialKind @default(GENERAL)
-  parentId String? @map("parent_id") @db.Uuid
-  parent FinancialCategory? @relation("CategoryHierarchy", fields: [companyId, parentId, type], references: [companyId, id, type], onDelete: Restrict, onUpdate: Restrict)
-  children FinancialCategory[] @relation("CategoryHierarchy")
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String              @map("company_id") @db.Uuid
+  name      String
+  active    Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  type      FinancialType
+  kind      FinancialKind       @default(GENERAL)
+  parentId  String?             @map("parent_id") @db.Uuid
+  parent    FinancialCategory?  @relation("CategoryHierarchy", fields: [companyId, parentId, type], references: [companyId, id, type], onDelete: Restrict, onUpdate: Restrict)
+  children  FinancialCategory[] @relation("CategoryHierarchy")
+  movements FinancialMovement[]
 
-  @@index([companyId, active, id])
   @@unique([companyId, id, type])
+  @@index([companyId, active, id])
   @@index([companyId, parentId, type])
   @@map("financial_categories")
+}
+
+enum IncomeMode {
+  SERVICE
+  DAILY
+}
+
+enum FinancialMovementStatus {
+  ACTIVE
+  VOIDED
+}
+
+model FinancialMovement {
+  id              String                  @id @db.Uuid
+  companyId       String                  @map("company_id") @db.Uuid
+  type            FinancialType
+  incomeMode      IncomeMode?             @map("income_mode")
+  vehicleId       String?                 @map("vehicle_id") @db.Uuid
+  categoryId      String                  @map("category_id") @db.Uuid
+  paymentMethodId String                  @map("payment_method_id") @db.Uuid
+  supplierId      String?                 @map("supplier_id") @db.Uuid
+  amount          Decimal                 @db.Decimal(14, 2)
+  description     String?
+  reference       String?
+  operationDate   DateTime                @map("operation_date") @db.Date
+  occurredAt      DateTime?               @map("occurred_at") @db.Timestamptz(3)
+  status          FinancialMovementStatus @default(ACTIVE)
+  createdBy       String                  @map("created_by") @db.Uuid
+  updatedBy       String?                 @map("updated_by") @db.Uuid
+  voidedBy        String?                 @map("voided_by") @db.Uuid
+  voidedAt        DateTime?               @map("voided_at") @db.Timestamptz(3)
+  voidReason      String?                 @map("void_reason")
+  version         Int                     @default(1)
+  creationHash    String                  @map("creation_hash") @db.Char(64)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle       Vehicle?          @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  category      FinancialCategory @relation(fields: [companyId, categoryId, type], references: [companyId, id, type], onDelete: Restrict, onUpdate: Restrict)
+  paymentMethod PaymentMethod     @relation(fields: [companyId, paymentMethodId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplier      Supplier?         @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  author        CompanyUser       @relation("FinancialMovementCreator", fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updater       CompanyUser?      @relation("FinancialMovementUpdater", fields: [companyId, updatedBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  voider        CompanyUser?      @relation("FinancialMovementVoider", fields: [companyId, voidedBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, operationDate, status, id])
+  @@index([companyId, vehicleId, operationDate, status, id])
+  @@index([companyId, categoryId, operationDate])
+  @@map("financial_movements")
 }
 
 enum VehicleStatus {
@@ -317,31 +385,32 @@ enum VehicleStatus {
 }
 
 model Vehicle {
-  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId      String        @map("company_id") @db.Uuid
-  vehicleTypeId  String        @map("vehicle_type_id") @db.Uuid
-  code           String
-  plate          String
-  brand          String
-  model          String
-  year           Int?
-  color          String?
-  chassis        String?
-  engine         String?
-  capacityKg     Decimal?      @map("capacity_kg") @db.Decimal(14, 2)
-  purchasedOn    DateTime?     @map("purchased_on") @db.Date
-  purchaseAmount Decimal?      @map("purchase_amount") @db.Decimal(14, 2)
-  status         VehicleStatus @default(ACTIVE)
-  notes          String?
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  company        Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  vehicleType    VehicleType   @relation(fields: [companyId, vehicleTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  assignments    VehicleUser[]
-  fuelTypes      VehicleFuelType[]
-  documents      VehicleDocument[]
-  photo          VehiclePhoto?
-  odometer       VehicleOdometerLog[]
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String               @map("company_id") @db.Uuid
+  vehicleTypeId      String               @map("vehicle_type_id") @db.Uuid
+  code               String
+  plate              String
+  brand              String
+  model              String
+  year               Int?
+  color              String?
+  chassis            String?
+  engine             String?
+  capacityKg         Decimal?             @map("capacity_kg") @db.Decimal(14, 2)
+  purchasedOn        DateTime?            @map("purchased_on") @db.Date
+  purchaseAmount     Decimal?             @map("purchase_amount") @db.Decimal(14, 2)
+  status             VehicleStatus        @default(ACTIVE)
+  notes              String?
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleType        VehicleType          @relation(fields: [companyId, vehicleTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignments        VehicleUser[]
+  fuelTypes          VehicleFuelType[]
+  documents          VehicleDocument[]
+  photo              VehiclePhoto?
+  odometer           VehicleOdometerLog[]
+  financialMovements FinancialMovement[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -351,13 +420,13 @@ model Vehicle {
 }
 
 model VehicleUser {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String    @map("company_id") @db.Uuid
-  vehicleId String    @map("vehicle_id") @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
-  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  vehicleId  String      @map("vehicle_id") @db.Uuid
+  userId     String      @map("user_id") @db.Uuid
+  assignedAt DateTime    @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  revokedAt  DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  vehicle    Vehicle     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   membership CompanyUser @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, vehicleId, assignedAt])
@@ -366,10 +435,10 @@ model VehicleUser {
 }
 
 model VehicleFuelType {
-  companyId  String @map("company_id") @db.Uuid
-  vehicleId  String @map("vehicle_id") @db.Uuid
-  fuelTypeId String @map("fuel_type_id") @db.Uuid
-  vehicle    Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  companyId  String   @map("company_id") @db.Uuid
+  vehicleId  String   @map("vehicle_id") @db.Uuid
+  fuelTypeId String   @map("fuel_type_id") @db.Uuid
+  vehicle    Vehicle  @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   fuelType   FuelType @relation(fields: [companyId, fuelTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([companyId, vehicleId, fuelTypeId])
@@ -378,16 +447,16 @@ model VehicleFuelType {
 }
 
 model VehicleDocument {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId      String    @map("company_id") @db.Uuid
-  vehicleId      String    @map("vehicle_id") @db.Uuid
-  documentTypeId String    @map("document_type_id") @db.Uuid
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String               @map("company_id") @db.Uuid
+  vehicleId      String               @map("vehicle_id") @db.Uuid
+  documentTypeId String               @map("document_type_id") @db.Uuid
   number         String
-  issuedOn       DateTime? @map("issued_on") @db.Date
-  expiresOn      DateTime? @map("expires_on") @db.Date
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  vehicle        Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  documentType   DocumentType @relation(fields: [companyId, documentTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  issuedOn       DateTime?            @map("issued_on") @db.Date
+  expiresOn      DateTime?            @map("expires_on") @db.Date
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle        Vehicle              @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  documentType   DocumentType         @relation(fields: [companyId, documentTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   attachment     VehicleDocumentFile?
 
   @@unique([companyId, id])
@@ -397,13 +466,13 @@ model VehicleDocument {
 }
 
 model VehicleDocumentFile {
-  id         String   @id @db.Uuid
-  companyId  String   @map("company_id") @db.Uuid
-  documentId String   @map("document_id") @db.Uuid
+  id         String          @id @db.Uuid
+  companyId  String          @map("company_id") @db.Uuid
+  documentId String          @map("document_id") @db.Uuid
   mime       String
   size       Int
-  checksum   String   @db.Char(64)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  checksum   String          @db.Char(64)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   document   VehicleDocument @relation(fields: [companyId, documentId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, documentId])
@@ -425,15 +494,15 @@ model VehiclePhoto {
 }
 
 model VehicleOdometerLog {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId  String    @map("company_id") @db.Uuid
-  vehicleId  String    @map("vehicle_id") @db.Uuid
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  vehicleId  String      @map("vehicle_id") @db.Uuid
   km         Int
-  occurredAt DateTime  @map("occurred_at") @db.Timestamptz(3)
-  createdBy  String    @map("created_by") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  voidedAt   DateTime? @map("voided_at") @db.Timestamptz(3)
-  vehicle    Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  occurredAt DateTime    @map("occurred_at") @db.Timestamptz(3)
+  createdBy  String      @map("created_by") @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  voidedAt   DateTime?   @map("voided_at") @db.Timestamptz(3)
+  vehicle    Vehicle     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   author     CompanyUser @relation(fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, vehicleId, occurredAt])

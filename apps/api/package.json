@@ -26,7 +26,9 @@
     "pretest:catalogs": "npm run db:generate",
     "test:catalogs": "node --import tsx --test test/integration/catalogs.test.mjs",
     "pretest:vehicles": "npm run db:generate",
-    "test:vehicles": "node --import tsx --test test/integration/vehicles.test.mjs"
+    "test:vehicles": "node --import tsx --test test/integration/vehicles.test.mjs",
+    "pretest:movements": "npm run db:generate",
+    "test:movements": "node --import tsx --test test/integration/movements.test.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",

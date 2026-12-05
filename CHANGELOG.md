@@ -1,5 +1,11 @@
 # Changelog
 
+## En desarrollo — TASK-009
+
+- API base para consultar, registrar, corregir y anular movimientos con alcance por empresa, rol y vehículo asignado.
+- Importe decimal de dos posiciones, idempotencia de alta, versionado optimista, auditoría de cambios y reglas para no mezclar jornadas con servicios activos.
+- El handler `CREATE_MOVEMENT` de sincronización usa las mismas validaciones transaccionales del API.
+
 ## Validada en desarrollo — TASK-008
 
 - Cursor firmado por usuario, empresa, permisos y vehículos visibles; triggers transaccionales para cambios de vehículos, asignaciones y catálogos.

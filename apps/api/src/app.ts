@@ -9,6 +9,8 @@ import type { VehicleService } from './modules/vehicles/vehicle-service.js';
 import type { VehicleFiles } from './modules/vehicles/vehicle-files.js';
 import { createSyncRouter } from './modules/sync/sync-router.js';
 import type { SyncService } from './modules/sync/sync-service.js';
+import { createMovementRouter } from './modules/movements/movement-router.js';
+import type { MovementService } from './modules/movements/movement-service.js';
 
 type AuthOptions = {
   service: AuthService;
@@ -17,6 +19,7 @@ type AuthOptions = {
   vehicles?: VehicleService;
   vehicleFiles?: VehicleFiles;
   sync?: SyncService;
+  movements?: MovementService;
 };
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
@@ -51,6 +54,7 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     app.use('/api/v1/users', createUsersRouter(auth.service, auth.origins));
     if (auth.vehicles) app.use('/api/v1/vehicles', createVehicleRouter(auth.service, auth.vehicles, auth.origins, auth.vehicleFiles));
     if (auth.sync) app.use('/api/v1/sync', createSyncRouter(auth.service, auth.sync, auth.origins));
+    if (auth.movements) app.use('/api/v1/movements', createMovementRouter(auth.service, auth.movements, auth.origins));
     if (auth.catalogs) {
       app.use('/api/v1/catalogs', createCatalogRouter(auth.service, auth.catalogs, auth.origins));
       app.use('/api/v1/settings', createCompanySettingsRouter(auth.service, auth.catalogs, auth.origins));

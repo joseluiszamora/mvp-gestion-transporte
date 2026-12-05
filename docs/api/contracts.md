@@ -33,16 +33,24 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 
 ## Crear movimiento
 ```json
-{"id":"<uuid>","type":"EXPENSE","vehicleId":"<uuid>","categoryId":"<uuid>","paymentMethodId":"<uuid>","amount":"68.25","operationDate":"2026-12-04","occurredAt":"2026-12-04T07:30:00-04:00","fuel":{"fuelTypeId":"<uuid>","quantity":"25.0000","unitPrice":"2.7300","odometerKm":15000,"fullTank":false}}
+{"id":"<uuid>","type":"EXPENSE","vehicleId":"<uuid>","categoryId":"<uuid>","paymentMethodId":"<uuid>","amount":"68.25","description":"Gasto general","operationDate":"2026-12-04","occurredAt":"2026-12-04T07:30:00-04:00"}
 ```
-Ejemplo ficticio. Para ingreso usar incomeMode SERVICE/DAILY; para repuestos usar items con name, quantity, unitPrice. Servidor valida total, tipo, asignación, categoría y escala. Respuesta 201 incluye id/version/status y timestamps. PATCH exige expectedVersion y reason; 409 incluye versión actual autorizada. No DELETE financiero.
+Ejemplo ficticio. `amount` debe ser string decimal positivo de hasta 12 enteros y 2 decimales; no se aceptan JSON numbers. Para un ingreso se requiere `incomeMode` (`SERVICE` o `DAILY`) y `vehicleId`. Las categorías, métodos de pago y vehículos deben pertenecer a la empresa activa. Un conductor solo puede registrar movimientos propios para vehículos con asignación vigente. Categorías `FUEL` y `PART` devuelven 422 hasta que TASK-012 y TASK-013 incorporen sus detalles atómicos.
+
+`POST /movements` toma el ID UUID estable del cliente como clave de reintento. Mismo actor, ID y contenido devuelve 200 con el registro original; reutilizar ese ID con otros datos devuelve 409. El primer registro devuelve 201 y `version: 1`.
+
+`GET /movements` admite `type`, `status`, `from`, `to`, `vehicleId`, `categoryId`, `paymentMethodId`, `limit` y `cursor`; por defecto excluye anulados. `movements.read_all` consulta la empresa. `movements.read_own` limita al actor y sus vehículos asignados vigentes.
+
+`PATCH /movements/{id}` requiere permiso `movements.manage`, `expectedVersion` y `reason`. Cada corrección incrementa la versión y guarda before/after en auditoría. `POST /movements/{id}/void` recibe `expectedVersion` y `reason`, conserva el registro como `VOIDED` y lo excluye de la consulta predeterminada. Una versión obsoleta devuelve 409 con la versión y el estado actuales.
+
+Los ingresos `SERVICE` se pueden registrar varias veces por vehículo y fecha. Un ingreso `DAILY` no se puede combinar con servicios activos de ese vehículo y fecha; solo puede existir un `DAILY` activo. La validación se serializa por empresa dentro de una transacción. No DELETE financiero.
 
 ## Sync
 `POST /sync/devices` recibe `{installationId}` con UUID estable de esta instalación. La empresa y el usuario se resuelven desde la sesión. Repetirlo actualiza `lastSeenAt` del mismo dispositivo.
 
 `GET /sync/pull?cursor=...` devuelve un snapshot autorizado cuando falta el cursor, su firma ya no es válida o cambiaron los permisos o vehículos asignados. El cursor opaco firmado queda ligado a empresa, usuario y alcance. En los demás casos devuelve cambios ordenados, `cursor` y `hasMore`. Las páginas contienen hasta 100 cambios. Las mutaciones de catálogos, vehículos y asignaciones registran su cambio en la misma transacción.
 
-`POST /sync/push` recibe `operations[{operationId,entityId,action:"CREATE_MOVEMENT",payload}]`, con un máximo de 50. Cada operación se procesa en una transacción independiente y guarda el resultado con una clave única por empresa, actor e ID de operación. Repetir los mismos datos devuelve `REPLAYED`; reutilizar el ID con otro payload devuelve `CONFLICT`. Si el manejador de la operación aún no está disponible, devuelve `RETRY` sin consumir el ID. El manejador financiero se incorpora con TASK-009. Un rechazo definitivo queda guardado y la cola del dispositivo no se descarta. No aceptar `company_id` del cliente como autorización.
+`POST /sync/push` recibe `operations[{operationId,entityId,action:"CREATE_MOVEMENT",payload}]`, con un máximo de 50. Cada operación se procesa en una transacción independiente y guarda el resultado con una clave única por empresa, actor e ID de operación. Repetir los mismos datos devuelve `REPLAYED`; reutilizar el ID con otro payload devuelve `CONFLICT`. Si el manejador de la operación aún no está disponible, devuelve `RETRY` sin consumir el ID. `CREATE_MOVEMENT` ahora aplica las mismas reglas de permiso, referencia e idempotencia del alta en línea. El snapshot y la descarga incremental de movimientos en móvil se incorporan con TASK-011. Un rechazo definitivo queda guardado y la cola del dispositivo no se descarta. No aceptar `company_id` del cliente como autorización.
 
 La API publica el [contrato OpenAPI base](../../packages/contracts/openapi.json) en `GET /api/v1/openapi.json`.
 

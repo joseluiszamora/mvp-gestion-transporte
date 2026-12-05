@@ -5,6 +5,7 @@ import { isLocalDatabase } from '../src/infrastructure/local-database.js';
 import { auditAuth } from '../src/modules/auth/auth-repository.js';
 import { manageCatalogsPermission } from '../src/modules/catalogs/catalog-definition.js';
 import { resetPasswordPermission } from '../src/modules/auth/auth-service.js';
+import { movementPermissions } from '../src/modules/movements/movement-permissions.js';
 import { hashPassword } from '../src/modules/auth/credentials.js';
 import { randomUUID } from 'node:crypto';
 
@@ -60,7 +61,7 @@ try {
       update: {},
     });
     const vehicleGrants = await tx.permission.findMany({
-      where: { code: { in: [vehiclePermissions.manage, vehiclePermissions.readAll] } },
+      where: { code: { in: [vehiclePermissions.manage, vehiclePermissions.readAll, movementPermissions.readAll, movementPermissions.create, movementPermissions.manage] } },
       select: { id: true },
     });
     await tx.rolePermission.createMany({
