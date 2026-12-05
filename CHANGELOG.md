@@ -4,7 +4,8 @@
 
 - Gestión web de vehículos y combustibles múltiples, asignación y revocación de conductores, metadatos de documentos y kilometraje histórico.
 - Consulta Android en línea de los vehículos visibles para la sesión.
-- Migración de catálogos aplicada y verificada en Neon.
+- Al volver a primer plano, Android descarta una respuesta de vehículos iniciada antes de la reanudación y consulta las asignaciones vigentes.
+- Migraciones de catálogos y vehículos aplicadas y verificadas en Neon.
 
 ## En desarrollo — TASK-005
 

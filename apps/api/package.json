@@ -7,6 +7,7 @@
     "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/server.ts",
     "start": "node --env-file-if-exists=../../.env dist/server.js",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run db:generate",
     "test": "node --import tsx --test test/*.test.mjs",
     "build": "tsc",
     "db:generate": "prisma generate",

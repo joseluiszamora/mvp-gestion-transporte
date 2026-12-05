@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../auth/auth_data.dart';
@@ -17,6 +19,7 @@ class _VehicleScreenState extends State<VehicleScreen>
   String? _cursor;
   String? _error;
   bool _busy = false;
+  bool _refreshPending = false;
 
   static const _states = {
     'ACTIVE': 'Activo',
@@ -34,9 +37,16 @@ class _VehicleScreenState extends State<VehicleScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _load();
+    if (state != AppLifecycleState.resumed) return;
+    if (_busy) {
+      _refreshPending = true;
+      setState(() {
+        _rows = [];
+        _cursor = null;
+      });
+      return;
     }
+    unawaited(_load());
   }
 
   @override
@@ -54,14 +64,14 @@ class _VehicleScreenState extends State<VehicleScreen>
     });
     try {
       final result = await widget.load(more ? _cursor : null);
-      if (!mounted) return;
+      if (!mounted || _refreshPending) return;
       final page = List<Json>.from(result['data'] as List);
       setState(() {
         _rows = [..._rows, ...page];
         _cursor = result['nextCursor'] as String?;
       });
     } on AuthProblem catch (error) {
-      if (mounted) {
+      if (mounted && !_refreshPending) {
         setState(() {
           _rows = [];
           _cursor = null;
@@ -69,7 +79,7 @@ class _VehicleScreenState extends State<VehicleScreen>
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && !_refreshPending) {
         setState(() {
           _rows = [];
           _cursor = null;
@@ -77,7 +87,12 @@ class _VehicleScreenState extends State<VehicleScreen>
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        final refresh = _refreshPending;
+        _refreshPending = false;
+        setState(() => _busy = false);
+        if (refresh) unawaited(_load());
+      }
     }
   }
 
