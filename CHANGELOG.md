@@ -1,6 +1,17 @@
 # Changelog
 
-## En desarrollo — TASK-007
+## Validada en desarrollo — TASK-008
+
+- Cursor firmado por usuario, empresa, permisos y vehículos visibles; triggers transaccionales para cambios de vehículos, asignaciones y catálogos.
+- Rutas autenticadas para registrar dispositivos, descargar cambios y recibir operaciones idempotentes por lote. El manejador de movimientos queda para TASK-009.
+- Aplicación Flutter con Drift, cifrado AES-GCM de la caché y del outbox, partición por cuenta, persistencia de reintentos y pantalla de estado de sincronización.
+- Si una sincronización iniciada en línea pierde conexión, la sesión pasa a offline y la pantalla de vehículos vuelve a cargar la caché cifrada; regresión cubierta por prueba móvil.
+- Prueba Android x86_64 en emulador: login y descarga inicial, modo avión con la fila visible y reinicio del proceso con acceso offline validado por PIN local.
+- Al revocar `vehicles.read_all` y volver a iniciar sesión, la caché anterior se invalida y la app deja de ofrecer la consulta de vehículos; el outbox local se conserva.
+- La pantalla de vehículos comprueba el permiso antes de leer la caché y vuelve a sincronizar si la app se reanuda durante una carga.
+- Migración `20261205130000_sync_infrastructure` aplicada en Neon después de backup y restauración verificada.
+
+## Validada en desarrollo — TASK-007
 
 - Carga y descarga autorizada de archivos en documentos vehiculares. Los metadatos y el checksum se registran en PostgreSQL y el contenido reside en un volumen privado de la API.
 - Foto privada opcional por vehículo, con vista previa en el panel y acceso limitado a los roles y asignaciones vigentes.

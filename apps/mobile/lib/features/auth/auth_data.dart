@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../../core/sync/sync_types.dart';
+
 typedef Json = Map<String, dynamic>;
 typedef SessionTokens = ({String access, String refresh});
 
@@ -22,7 +24,7 @@ class AuthProblem implements Exception {
   final bool expired;
 }
 
-class AuthApi {
+class AuthApi implements SyncApiClient {
   AuthApi(Uri base)
     : _http = Dio(
         BaseOptions(
@@ -105,6 +107,26 @@ class AuthApi {
     query: {'limit': 25, 'cursor': ?cursor},
   );
 
+  @override
+  Future<SyncJson> registerDevice(String accessToken, String installationId) =>
+      _request(
+        '/sync/devices',
+        bearer: accessToken,
+        body: {'installationId': installationId},
+      );
+
+  @override
+  Future<SyncJson> pull(String accessToken, String? cursor) =>
+      _request('/sync/pull', bearer: accessToken, query: {'cursor': ?cursor});
+
+  @override
+  Future<SyncJson> push(String accessToken, List<SyncJson> operations) =>
+      _request(
+        '/sync/push',
+        bearer: accessToken,
+        body: {'operations': operations},
+      );
+
   Future<void> logout(String refresh) async {
     await _request(
       '/auth/logout',
@@ -115,13 +137,17 @@ class AuthApi {
 
 class AuthProfile {
   AuthProfile.fromJson(this.json)
-    : name = (json['user'] as Json)['name'] as String,
+    : userId = (json['user'] as Json)['id'] as String,
+      companyId = (json['company'] as Json)['id'] as String,
+      name = (json['user'] as Json)['name'] as String,
       email = (json['user'] as Json)['emailNormalized'] as String,
       company = (json['company'] as Json)['name'] as String,
       roles = List<String>.from(json['roles'] as List),
       permissions = List<String>.from(json['permissions'] as List? ?? const []);
 
   final Json json;
+  final String userId;
+  final String companyId;
   final String name;
   final String email;
   final String company;

@@ -6,12 +6,17 @@ import { createCatalogService } from './modules/catalogs/catalog-service.js';
 import { createPrivateStorage } from './modules/files/private-storage.js';
 import { createVehicleFiles } from './modules/vehicles/vehicle-files.js';
 import { createVehicleService } from './modules/vehicles/vehicle-service.js';
+import { createSyncService } from './modules/sync/sync-service.js';
 
 const host = process.env.API_HOST ?? '127.0.0.1';
 const port = Number(process.env.API_PORT ?? '3000');
+const syncCursorSecret = process.env.SYNC_CURSOR_SECRET?.trim() || undefined;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('API_PORT debe ser un entero entre 1 y 65535.');
+}
+if (syncCursorSecret && Buffer.byteLength(syncCursorSecret) < 32) {
+  throw new Error('SYNC_CURSOR_SECRET debe contener al menos 32 bytes aleatorios.');
 }
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -25,6 +30,7 @@ const auth = database ? {
   catalogs: createCatalogService(database),
   vehicles: createVehicleService(database),
   vehicleFiles: fileRoot ? createVehicleFiles(database, createPrivateStorage(fileRoot)) : undefined,
+  sync: createSyncService(database, createCatalogService(database), createVehicleService(database), {}, syncCursorSecret),
   origins,
 } : undefined;
 const app = createApp(database && (() => database.$queryRaw`SELECT 1`), auth);

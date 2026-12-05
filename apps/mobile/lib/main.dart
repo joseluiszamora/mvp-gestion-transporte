@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/sync/local_database.dart';
+import 'core/sync/sync_engine.dart';
+import 'core/sync/sync_store.dart';
 import 'features/auth/auth_cubit.dart';
 import 'features/auth/auth_data.dart';
 import 'features/auth/auth_screen.dart';
@@ -30,11 +33,25 @@ class GestionTransporteApp extends StatelessWidget {
       darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
       home: valid
           ? BlocProvider(
-              create: (_) => AuthCubit(
-                AuthApi(endpoint),
-                SessionStorage(endpoint),
-                OfflineAccess(),
-              )..restore(),
+              create: (_) {
+                final api = AuthApi(endpoint);
+                final database = SyncDatabase.open();
+                final sync = SyncEngine(
+                  api: api,
+                  store: SyncStore(
+                    database,
+                    EncryptedPayloadCodec(const SecureSyncKeyStore()),
+                  ),
+                  endpoint: endpoint,
+                  deviceIdentity: DeviceIdentity(endpoint, const SecureDeviceIdStore()),
+                );
+                return AuthCubit(
+                  api,
+                  SessionStorage(endpoint),
+                  OfflineAccess(),
+                  syncEngine: sync,
+                )..restore();
+              },
               child: const AuthScreen(),
             )
           : Scaffold(

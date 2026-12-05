@@ -21,6 +21,7 @@ model Company {
   memberships CompanyUser[]
   roles       Role[]
   auditLogs   AuditLog[]
+  syncChanges SyncChange[]
 
   settings CompanySettings?
   vehicleTypes VehicleType[]
@@ -61,6 +62,8 @@ model CompanyUser {
   user    User    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   roles   UserRole[]
   sessions Session[]
+  devices Device[]
+  syncOperations SyncOperation[]
 
   vehicleAssignments VehicleUser[]
   odometerReadings VehicleOdometerLog[]
@@ -436,4 +439,47 @@ model VehicleOdometerLog {
   @@index([companyId, vehicleId, occurredAt])
   @@index([companyId, createdBy])
   @@map("vehicle_odometer_logs")
+}
+
+model Device {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String      @map("company_id") @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  installationId String      @map("installation_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt     DateTime    @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  membership     CompanyUser @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, userId, installationId])
+  @@index([companyId, userId, lastSeenAt])
+  @@map("devices")
+}
+
+model SyncOperation {
+  companyId   String      @map("company_id") @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  operationId String      @map("operation_id") @db.Uuid
+  payloadHash String      @map("payload_hash") @db.Char(64)
+  result      Json        @db.JsonB
+  receivedAt  DateTime    @default(now()) @map("received_at") @db.Timestamptz(3)
+  membership  CompanyUser @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, userId, operationId])
+  @@index([companyId, receivedAt])
+  @@map("sync_operations")
+}
+
+model SyncChange {
+  sequence       BigInt   @id @default(autoincrement())
+  companyId      String   @map("company_id") @db.Uuid
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id") @db.Uuid
+  operation      String
+  audienceUserId String?  @map("audience_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId, sequence])
+  @@index([companyId, audienceUserId, sequence])
+  @@map("sync_changes")
 }

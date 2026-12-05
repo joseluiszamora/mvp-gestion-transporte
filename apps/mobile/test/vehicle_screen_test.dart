@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gestion_transporte/features/auth/auth_cubit.dart';
 import 'package:gestion_transporte/features/auth/auth_data.dart';
 import 'package:gestion_transporte/features/vehicles/vehicle_screen.dart';
 
@@ -19,93 +20,134 @@ const _vehicle = <String, dynamic>{
   'latestOdometer': <String, dynamic>{'km': 1200},
 };
 
+final _profile = AuthProfile.fromJson({
+  'user': {
+    'id': '22222222-2222-4222-8222-222222222222',
+    'name': 'QA Local',
+    'emailNormalized': 'qa@example.invalid',
+  },
+  'company': {
+    'id': '33333333-3333-4333-8333-333333333333',
+    'name': 'Empresa de prueba',
+  },
+  'roles': ['ADMIN'],
+  'permissions': ['vehicles.read_all'],
+});
+
+class _VehicleTestCubit extends AuthCubit {
+  _VehicleTestCubit({required AuthPhase phase, required this.rows})
+    : super(
+        AuthApi(Uri.parse('http://localhost/api/v1')),
+        SessionStorage(Uri.parse('http://localhost/api/v1')),
+        OfflineAccess(),
+      ) {
+    setPhase(phase);
+  }
+
+  List<Json> rows;
+  int syncCalls = 0;
+  Future<void> Function()? syncHandler;
+
+  void setPhase(AuthPhase phase, {AuthProfile? profile}) {
+    emit(AuthState(phase, profile: profile ?? _profile));
+  }
+
+  @override
+  Future<void> syncNow() async {
+    syncCalls++;
+    await syncHandler?.call();
+  }
+
+  @override
+  Future<List<Json>> cachedVehicles() async => List<Json>.from(rows);
+
+  @override
+  Future<DateTime?> lastSyncAt() async => DateTime.utc(2026, 12, 5, 12);
+}
+
 void main() {
-  testWidgets('actualiza la lista cuando el conductor pierde su asignación', (
+  testWidgets('muestra la copia de vehículos cuando la sesión está offline', (
     tester,
   ) async {
-    final initial = Completer<Json>();
-    var assigned = true;
+    final cubit = _VehicleTestCubit(phase: AuthPhase.offline, rows: [_vehicle]);
+    addTearDown(cubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: VehicleScreen(
-          load: (_) => assigned
-              ? initial.future
-              : Future<Json>.value({'data': [], 'nextCursor': null}),
-        ),
-      ),
+    await tester.pumpWidget(MaterialApp(home: VehicleScreen(cubit: cubit)));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Sin conexión. Se muestra la última copia guardada.'),
+      findsOneWidget,
     );
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-    initial.complete({'data': [_vehicle], 'nextCursor': null});
-    await tester.pumpAndSettle();
-
-    final vehicle = find.text('1234ABC · Toyota Hilux');
-    await tester.tap(vehicle);
-    await tester.pumpAndSettle();
+    expect(find.text('1234ABC · Toyota Hilux'), findsOneWidget);
     expect(find.text('Combustibles: Gasolina, GNV'), findsOneWidget);
     expect(find.text('Última lectura: 1200 km'), findsOneWidget);
-
-    assigned = false;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-
-    expect(vehicle, findsNothing);
-    expect(find.text('No hay vehículos disponibles.'), findsOneWidget);
+    expect(cubit.syncCalls, 0);
   });
 
-  testWidgets('descarta una consulta en curso al volver a la app', (
+  testWidgets('repite la sincronización si la app vuelve durante una carga', (
     tester,
   ) async {
-    final beforeResume = Completer<Json>();
-    final afterResume = Completer<Json>();
-    var requests = 0;
+    final cubit = _VehicleTestCubit(phase: AuthPhase.online, rows: [_vehicle]);
+    final firstSync = Completer<void>();
+    cubit.syncHandler = () async {
+      if (cubit.syncCalls == 1) {
+        await firstSync.future;
+      } else {
+        cubit.rows = [];
+      }
+    };
+    addTearDown(cubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: VehicleScreen(
-          load: (_) => ++requests == 1 ? beforeResume.future : afterResume.future,
-        ),
-      ),
-    );
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    beforeResume.complete({'data': [_vehicle], 'nextCursor': null});
+    await tester.pumpWidget(MaterialApp(home: VehicleScreen(cubit: cubit)));
     await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    expect(requests, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    firstSync.complete();
+    await tester.pumpAndSettle();
+
+    expect(cubit.syncCalls, 2);
     expect(find.text('1234ABC · Toyota Hilux'), findsNothing);
-
-    afterResume.complete({'data': [], 'nextCursor': null});
-    await tester.pumpAndSettle();
     expect(find.text('No hay vehículos disponibles.'), findsOneWidget);
   });
 
-  testWidgets('permite reintentar la consulta después de perder conexión', (
-    tester,
-  ) async {
-    var connected = false;
+  testWidgets(
+    'no abre la pantalla si el perfil carece del permiso de lectura',
+    (tester) async {
+      final cubit = _VehicleTestCubit(
+        phase: AuthPhase.offline,
+        rows: [_vehicle],
+      );
+      final deniedProfile = AuthProfile.fromJson({
+        ..._profile.json,
+        'permissions': <String>[],
+      });
+      cubit.setPhase(AuthPhase.offline, profile: deniedProfile);
+      addTearDown(cubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: VehicleScreen(
-          load: (_) async {
-            if (!connected) {
-              throw const AuthProblem('Verifica tu conexión.', network: true);
-            }
-            return {'data': [], 'nextCursor': null};
-          },
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => VehicleScreen(cubit: cubit),
+                  ),
+                ),
+                child: const Text('Abrir vehículos'),
+              ),
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Verifica tu conexión.'), findsOneWidget);
+      );
+      await tester.tap(find.text('Abrir vehículos'));
+      await tester.pumpAndSettle();
 
-    connected = true;
-    await tester.tap(find.text('Reintentar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Verifica tu conexión.'), findsNothing);
-    expect(find.text('No hay vehículos disponibles.'), findsOneWidget);
-  });
+      expect(find.text('1234ABC · Toyota Hilux'), findsNothing);
+      expect(cubit.syncCalls, 0);
+    },
+  );
 }

@@ -7,8 +7,17 @@ import type { CatalogService } from './modules/catalogs/catalog-service.js';
 import { createVehicleRouter } from './modules/vehicles/vehicle-router.js';
 import type { VehicleService } from './modules/vehicles/vehicle-service.js';
 import type { VehicleFiles } from './modules/vehicles/vehicle-files.js';
+import { createSyncRouter } from './modules/sync/sync-router.js';
+import type { SyncService } from './modules/sync/sync-service.js';
 
-type AuthOptions = { service: AuthService; origins: ReadonlySet<string>; catalogs?: CatalogService; vehicles?: VehicleService; vehicleFiles?: VehicleFiles };
+type AuthOptions = {
+  service: AuthService;
+  origins: ReadonlySet<string>;
+  catalogs?: CatalogService;
+  vehicles?: VehicleService;
+  vehicleFiles?: VehicleFiles;
+  sync?: SyncService;
+};
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
   const app = express();
@@ -41,6 +50,7 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     app.use('/api/v1/roles', createRolesRouter(auth.service, auth.origins));
     app.use('/api/v1/users', createUsersRouter(auth.service, auth.origins));
     if (auth.vehicles) app.use('/api/v1/vehicles', createVehicleRouter(auth.service, auth.vehicles, auth.origins, auth.vehicleFiles));
+    if (auth.sync) app.use('/api/v1/sync', createSyncRouter(auth.service, auth.sync, auth.origins));
     if (auth.catalogs) {
       app.use('/api/v1/catalogs', createCatalogRouter(auth.service, auth.catalogs, auth.origins));
       app.use('/api/v1/settings', createCompanySettingsRouter(auth.service, auth.catalogs, auth.origins));

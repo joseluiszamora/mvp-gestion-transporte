@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../vehicles/vehicle_screen.dart';
+import '../sync/sync_screen.dart';
 import 'auth_cubit.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -27,7 +30,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      context.read<AuthCubit>().checkOfflineExpiry();
+      unawaited(context.read<AuthCubit>().onForeground());
     }
   }
 
@@ -117,8 +120,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                       onPressed: state.busy ? null : cubit.restore,
                       child: const Text('Reintentar conexión'),
                     ),
-                  if (state.phase == AuthPhase.online &&
-                      profile != null &&
+                  if (profile != null &&
                       (profile.permissions.contains('vehicles.read_assigned') ||
                           profile.permissions.contains('vehicles.read_all')))
                     OutlinedButton(
@@ -127,13 +129,24 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                           : () {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      VehicleScreen(load: cubit.vehicles),
+                                  builder: (_) => VehicleScreen(cubit: cubit),
                                 ),
                               );
                             },
                       child: const Text('Consultar vehículos'),
                     ),
+                  OutlinedButton(
+                    onPressed: state.busy
+                        ? null
+                        : () {
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => SyncScreen(cubit: cubit),
+                              ),
+                            );
+                          },
+                    child: const Text('Estado de sincronización'),
+                  ),
                   FilledButton.tonal(
                     onPressed: state.busy ? null : cubit.logout,
                     child: const Text('Cerrar sesión'),

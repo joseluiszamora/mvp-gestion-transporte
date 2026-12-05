@@ -21,6 +21,7 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 | POST /movements/:id/void | motivo y expectedVersion |
 | GET /fuel-records, /part-purchases | proyecciones financieras |
 | POST /sync/push, GET /sync/pull | outbox y cambios |
+| POST /sync/devices | registrar instalación móvil de la sesión |
 | POST /movements/:id/attachments | multipart privado, attachmentId estable |
 | GET /attachments/:id/content | descarga autorizada |
 | POST /imports/movements/preview | multipart .xlsx |
@@ -37,7 +38,11 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 Ejemplo ficticio. Para ingreso usar incomeMode SERVICE/DAILY; para repuestos usar items con name, quantity, unitPrice. Servidor valida total, tipo, asignación, categoría y escala. Respuesta 201 incluye id/version/status y timestamps. PATCH exige expectedVersion y reason; 409 incluye versión actual autorizada. No DELETE financiero.
 
 ## Sync
-POST /sync/push recibe operations [{operationId,entityId,action:"CREATE_MOVEMENT",payload}]; cada operación transaccional independiente, devuelve [{operationId,status:"APPLIED"|"REPLAYED"|"REJECTED"|"RETRY",entityId,version,error?}]. Mismo ID con payload diferente -> conflicto. Límite inicial 50 operaciones. Pull con cursor opaco devuelve cambios autorizados y nextCursor/hasMore; resetRequired para cursor inválido o cambio de permisos, snapshot filtrado. Revocación de asignaciones elimina caché visible, conserva cola rechazada protegida. No enviar datos de otra empresa ni cambios no autorizados. Idempotencia también en creación online e importación.
+`POST /sync/devices` recibe `{installationId}` con UUID estable de esta instalación. La empresa y el usuario se resuelven desde la sesión. Repetirlo actualiza `lastSeenAt` del mismo dispositivo.
+
+`GET /sync/pull?cursor=...` devuelve un snapshot autorizado cuando falta el cursor, su firma ya no es válida o cambiaron los permisos o vehículos asignados. El cursor opaco firmado queda ligado a empresa, usuario y alcance. En los demás casos devuelve cambios ordenados, `cursor` y `hasMore`. Las páginas contienen hasta 100 cambios. Las mutaciones de catálogos, vehículos y asignaciones registran su cambio en la misma transacción.
+
+`POST /sync/push` recibe `operations[{operationId,entityId,action:"CREATE_MOVEMENT",payload}]`, con un máximo de 50. Cada operación se procesa en una transacción independiente y guarda el resultado con una clave única por empresa, actor e ID de operación. Repetir los mismos datos devuelve `REPLAYED`; reutilizar el ID con otro payload devuelve `CONFLICT`. Si el manejador de la operación aún no está disponible, devuelve `RETRY` sin consumir el ID. El manejador financiero se incorpora con TASK-009. Un rechazo definitivo queda guardado y la cola del dispositivo no se descarta. No aceptar `company_id` del cliente como autorización.
 
 La API publica el [contrato OpenAPI base](../../packages/contracts/openapi.json) en `GET /api/v1/openapi.json`.
 

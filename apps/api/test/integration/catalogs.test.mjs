@@ -42,6 +42,7 @@ test('catálogos por empresa, jerarquías, baja lógica, permisos y configuraci�
         db.vehicleType.deleteMany({ where: cleanup }),
         db.documentType.deleteMany({ where: cleanup }),
         db.companySettings.deleteMany({ where: cleanup }),
+        db.syncChange.deleteMany({ where: cleanup }),
         db.user.deleteMany({ where: { id: { in: users } } }),
         db.company.deleteMany({ where: { id: { in: companies } } }),
       ]);

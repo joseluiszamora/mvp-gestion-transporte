@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/sync/sync_engine.dart';
+import '../../core/sync/sync_store.dart';
 import 'auth_data.dart';
 
 enum AuthPhase { loading, signedOut, offlineLocked, online, offline }
@@ -13,6 +15,8 @@ class AuthState {
     this.error,
     this.busy = false,
     this.canRetry = false,
+    this.syncing = false,
+    this.syncError,
   });
 
   final AuthPhase phase;
@@ -20,19 +24,23 @@ class AuthState {
   final String? error;
   final bool busy;
   final bool canRetry;
+  final bool syncing;
+  final String? syncError;
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(this._api, this._storage, this._offline)
+  AuthCubit(this._api, this._storage, this._offline, {this._syncEngine})
     : super(const AuthState(AuthPhase.loading));
 
   final AuthApi _api;
   final SessionStorage _storage;
   final OfflineAccess _offline;
+  final SyncEngine? _syncEngine;
   SavedSession? _session;
   Timer? _expiry;
   bool _working = false;
   String? _access;
+  String? _validatedSyncScope;
 
   String? get accessToken => state.phase == AuthPhase.online ? _access : null;
 
@@ -55,6 +63,148 @@ class AuthCubit extends Cubit<AuthState> {
         );
       }
       return _api.vehicles(renewed, cursor);
+    }
+  }
+
+  Future<SyncScope?> _scope(AuthProfile? profile) {
+    final engine = _syncEngine;
+    if (engine == null || profile == null) return Future.value(null);
+    return engine.scopeFor(
+      companyId: profile.companyId,
+      userId: profile.userId,
+      permissions: profile.permissions,
+    );
+  }
+
+  Future<List<Json>> cachedVehicles() async {
+    final profile = state.profile;
+    final engine = _syncEngine;
+    if (profile == null || engine == null || state.syncing) return [];
+    final scope = await _scope(profile);
+    if (scope == null) return [];
+    if (state.phase == AuthPhase.online && _validatedSyncScope != scope.hash) {
+      return [];
+    }
+    if (state.phase != AuthPhase.online && state.phase != AuthPhase.offline) {
+      return [];
+    }
+    return engine.cachedVehicles(scope);
+  }
+
+  Future<DateTime?> lastSyncAt() async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null || engine == null) return null;
+    return engine.lastPull(scope);
+  }
+
+  Future<List<PendingSyncOperation>> outbox() async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null || engine == null) return [];
+    return engine.outbox(scope);
+  }
+
+  Future<bool> enqueueOfflineOperation({
+    required String operationId,
+    required String entityId,
+    required String action,
+    required Json payload,
+  }) async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null ||
+        engine == null ||
+        state.profile == null ||
+        state.phase == AuthPhase.signedOut) {
+      throw StateError('No hay una sesión local para guardar esta operación.');
+    }
+    return engine.enqueue(
+      scope: scope,
+      operationId: operationId,
+      entityId: entityId,
+      action: action,
+      payload: payload,
+    );
+  }
+
+  Future<void> syncNow() async {
+    final engine = _syncEngine;
+    final profile = state.profile;
+    final access = accessToken;
+    if (engine == null || profile == null || access == null) {
+      throw const AuthProblem(
+        'Conéctate y verifica tu sesión para sincronizar.',
+      );
+    }
+    final scope = await _scope(profile);
+    if (scope == null) return;
+    _validatedSyncScope = null;
+    emit(
+      AuthState(state.phase, profile: profile, busy: state.busy, syncing: true),
+    );
+    try {
+      await engine.synchronize(accessToken: access, scope: scope);
+      _validatedSyncScope = scope.hash;
+      if (!isClosed) {
+        emit(AuthState(state.phase, profile: profile, busy: state.busy));
+      }
+    } on AuthProblem catch (error) {
+      if (!isClosed) {
+        if (error.network) {
+          final offlinePhase = await _remaining() > Duration.zero
+              ? AuthPhase.offline
+              : AuthPhase.offlineLocked;
+          _access = null;
+          _validatedSyncScope = scope.hash;
+          emit(
+            AuthState(
+              offlinePhase,
+              profile: profile,
+              busy: state.busy,
+              error: error.message,
+            ),
+          );
+          rethrow;
+        }
+        emit(
+          AuthState(
+            state.phase,
+            profile: profile,
+            busy: state.busy,
+            syncError: error.message,
+          ),
+        );
+      }
+      rethrow;
+    } catch (_) {
+      if (!isClosed) {
+        emit(
+          AuthState(
+            state.phase,
+            profile: profile,
+            busy: state.busy,
+            syncError: 'No se pudo actualizar la copia local.',
+          ),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> onForeground() async {
+    if (state.phase == AuthPhase.offline) {
+      await checkOfflineExpiry();
+      return;
+    }
+    if (state.phase != AuthPhase.online) return;
+    try {
+      await syncNow();
+    } on AuthProblem catch (error) {
+      if (error.invalid) await restore();
+    } catch (_) {
+      // A failed background refresh keeps the previous local data available
+      // only after the session has entered its explicit offline state.
     }
   }
 
@@ -107,7 +257,7 @@ class AuthCubit extends Cubit<AuthState> {
     _working = true;
     emit(const AuthState(AuthPhase.signedOut, busy: true));
     try {
-      await _complete(await _api.login(email, password));
+      await _complete(await _api.login(email, password), previous: _session);
     } on AuthProblem catch (error) {
       emit(
         AuthState(
@@ -139,6 +289,9 @@ class AuthCubit extends Cubit<AuthState> {
     await _storage.save(pending);
     _session = pending;
     final profile = await _api.profile(tokens.access);
+    final scope = await _scope(profile);
+    if (scope != null) await _syncEngine?.invalidateIfPermissionsChanged(scope);
+    _validatedSyncScope = null;
     final session = SavedSession(
       refresh: tokens.refresh,
       profile: profile,
@@ -147,7 +300,21 @@ class AuthCubit extends Cubit<AuthState> {
     await _storage.save(session);
     _session = session;
     _access = tokens.access;
-    if (!isClosed) emit(AuthState(AuthPhase.online, profile: profile));
+    if (!isClosed) {
+      emit(AuthState(AuthPhase.online, profile: profile));
+      if (_syncEngine != null) unawaited(_syncAfterAuthentication());
+    }
+  }
+
+  Future<void> _syncAfterAuthentication() async {
+    await Future<void>.delayed(Duration.zero);
+    try {
+      await syncNow();
+    } on AuthProblem catch (error) {
+      if (error.invalid) await restore();
+    } catch (_) {
+      // Login remains usable; a later foreground or manual retry can sync.
+    }
   }
 
   Future<Duration> _remaining() async {
@@ -249,8 +416,9 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close() async {
     _expiry?.cancel();
-    return super.close();
+    await _syncEngine?.close();
+    await super.close();
   }
 }
