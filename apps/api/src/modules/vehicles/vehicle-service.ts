@@ -2,7 +2,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { z } from 'zod';
 import type { Actor } from '../auth/auth-service.js';
-import { auditVehicle, forbiddenVehicle, lockCompany, missingVehicle, scopeVehicles, VehicleError, vehicleJson, vehicleView, writtenVehicle } from './vehicle-repository.js';
+import { auditVehicle, fileSummary, forbiddenVehicle, lockCompany, missingVehicle, scopeVehicles, VehicleError, vehicleJson, vehicleView, writtenVehicle } from './vehicle-repository.js';
 import type { CreateVehicle, DocumentInput, OdometerInput, PatchVehicle } from './vehicle-input.js';
 
 const conflict = (message: string) => new VehicleError(409, 'VEHICLE_CONFLICT', message);
@@ -15,6 +15,7 @@ const odometerView = { id: true, km: true, occurredAt: true } as const;
 const documentView = {
   id: true, number: true, issuedOn: true, expiresOn: true,
   documentType: { select: { id: true, name: true, active: true } },
+  attachment: { select: fileSummary },
 } as const;
 
 const documentJson = (row: Prisma.VehicleDocumentGetPayload<{ select: typeof documentView }>) => ({

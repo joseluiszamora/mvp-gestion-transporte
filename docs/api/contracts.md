@@ -13,6 +13,8 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 | GET/POST /vehicles/:id/assignments | asignaciones |
 | DELETE /vehicles/:id/assignments/:userId | revocar asignación |
 | GET/POST /vehicles/:id/odometer, /vehicles/:id/documents | historial/documentos |
+| GET/POST /vehicles/:id/documents/:documentId/content | descarga/carga de un archivo privado del documento |
+| GET/POST /vehicles/:id/photo | descarga/carga de la foto privada del vehículo |
 | GET/POST /catalogs/:catalog, PATCH /catalogs/:catalog/:id | allowlist de catálogos |
 | GET/PATCH /settings/company | configuración |
 | GET/POST /movements, GET/PATCH /movements/:id | registro central con detalle opcional |
@@ -86,3 +88,14 @@ Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`. La API r
 - `POST /vehicles/{id}/documents` recibe UUID `id`, `documentTypeId`, `number` y fechas opcionales `issuedOn` y `expiresOn`. `POST /vehicles/{id}/odometer` recibe UUID `id`, `km` entero y `occurredAt` con zona horaria. Repetir una operación con el mismo UUID y datos devuelve el registro existente. Cambiar datos para ese mismo UUID devuelve 409.
 - `GET /vehicles/{id}/odometer` pagina del instante más reciente al más antiguo. Una lectura histórica debe respetar los kilometrajes inmediatamente anterior y posterior. `GET /vehicles/{id}/documents` se limita a quienes tienen permiso para consultar la flota completa.
 - Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`.
+
+## Archivos de documentos vehiculares
+
+- `POST /vehicles/{id}/documents/{documentId}/content` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe el archivo binario de hasta 10 MiB sin compresión HTTP. Se admite PDF, JPEG, PNG y WebP. El servidor verifica el formato con las firmas del contenido y acepta `application/octet-stream` cuando el cliente desconoce el MIME.
+- La primera carga devuelve `201` y `{id, mime, size}`. Repetir el contenido para el mismo documento devuelve `200` con los mismos metadatos. Un contenido distinto devuelve `409`. Un formato inválido devuelve `415` y un cuerpo demasiado grande devuelve `413`.
+- `GET /vehicles/{id}/documents/{documentId}/content` requiere `vehicles.read_all` y valida empresa, vehículo y documento. Verifica SHA-256 antes de responder con descarga y `Cache-Control: no-store`. El listado de documentos incluye `attachment` con los metadatos públicos del archivo o `null`.
+
+## Foto privada del vehículo
+
+- `POST /vehicles/{id}/photo` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe una imagen JPEG, PNG o WebP de hasta 10 MiB. Devuelve `201` con `{id, mime, size}` en la primera carga, `200` al repetir los mismos bytes y `409` si el vehículo ya tiene una foto distinta.
+- `GET /vehicles/{id}/photo` requiere acceso al vehículo de la empresa activa. Un conductor pierde acceso cuando se revoca su asignación. La ruta verifica SHA-256 y devuelve los bytes con `Cache-Control: no-store` y nombre de descarga generado por el servidor. El listado y detalle de vehículos incluyen `photo` con sus metadatos o `null`.

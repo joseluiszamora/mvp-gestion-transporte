@@ -2390,6 +2390,357 @@
         }
       }
     },
+    "/vehicles/{id}/documents/{documentId}/content": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "documentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "uploadVehicleDocumentFile",
+        "summary": "Adjuntar un archivo privado a un documento del vehículo",
+        "description": "Requiere vehicles.manage, origen autorizado, X-CSRF-Protection y un cuerpo binario de hasta 10 MiB. Se admite un archivo por documento.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Protection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Se repitió la carga del mismo contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Archivo registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleDocumentFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente o protección CSRF"
+          },
+          "404": {
+            "description": "Documento o archivo no encontrado"
+          },
+          "409": {
+            "description": "El documento ya tiene un archivo diferente"
+          },
+          "413": {
+            "description": "El archivo supera 10 MiB"
+          },
+          "415": {
+            "description": "Formato o contenido no admitido"
+          },
+          "503": {
+            "description": "Almacenamiento no disponible"
+          }
+        }
+      },
+      "get": {
+        "operationId": "downloadVehicleDocumentFile",
+        "summary": "Descargar el archivo privado de un documento del vehículo",
+        "description": "Requiere vehicles.read_all y un vehículo dentro de la empresa activa.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo verificado",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Descarga con nombre generado por el servidor."
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente o protección CSRF"
+          },
+          "404": {
+            "description": "Documento o archivo no encontrado"
+          },
+          "503": {
+            "description": "Almacenamiento no disponible"
+          }
+        }
+      }
+    },
+    "/vehicles/{id}/photo": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "downloadVehiclePhoto",
+        "summary": "Obtener la foto privada del vehículo",
+        "description": "Requiere acceso a la flota de la empresa o una asignación vigente del conductor.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Foto verificada",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente"
+          },
+          "404": {
+            "description": "Vehículo o foto fuera de alcance"
+          },
+          "503": {
+            "description": "Foto o almacenamiento no disponible"
+          }
+        }
+      },
+      "post": {
+        "operationId": "uploadVehiclePhoto",
+        "summary": "Adjuntar la foto privada del vehículo",
+        "description": "Requiere vehicles.manage y un archivo binario de hasta 10 MiB.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Protection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Se repitió la misma foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePhoto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Foto registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiclePhoto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente"
+          },
+          "404": {
+            "description": "Vehículo o foto fuera de alcance"
+          },
+          "409": {
+            "description": "El vehículo ya tiene una foto diferente"
+          },
+          "413": {
+            "description": "La foto supera 10 MiB"
+          },
+          "415": {
+            "description": "Formato de imagen no admitido"
+          },
+          "503": {
+            "description": "Foto o almacenamiento no disponible"
+          }
+        }
+      }
+    },
     "/vehicles/{id}/odometer": {
       "get": {
         "operationId": "listVehicleOdometer",
@@ -3575,6 +3926,12 @@
               "additionalProperties": false
             }
           },
+          "photo": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/VehiclePhoto" },
+              { "type": "null" }
+            ]
+          },
           "latestOdometer": {
             "oneOf": [
               {
@@ -3613,7 +3970,8 @@
           "status",
           "vehicleType",
           "fuelTypes",
-          "latestOdometer"
+          "latestOdometer",
+          "photo"
         ],
         "additionalProperties": false
       },
@@ -3916,6 +4274,12 @@
             ],
             "format": "date"
           },
+          "attachment": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/VehicleDocumentFile" },
+              { "type": "null" }
+            ]
+          },
           "documentType": {
             "type": "object",
             "properties": {
@@ -3943,9 +4307,67 @@
           "number",
           "issuedOn",
           "expiresOn",
-          "documentType"
+          "documentType",
+          "attachment"
         ],
         "additionalProperties": false
+      },
+      "VehiclePhoto": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          }
+        },
+        "required": [
+          "id",
+          "mime",
+          "size"
+        ]
+      },
+      "VehicleDocumentFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          }
+        },
+        "required": [
+          "id",
+          "mime",
+          "size"
+        ]
       },
       "VehicleDocumentPage": {
         "type": "object",

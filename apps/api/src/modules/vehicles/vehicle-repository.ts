@@ -23,8 +23,11 @@ export async function scopeVehicles(db: Pick<Prisma.TransactionClient, 'userRole
   return { staff: false, where };
 }
 
+export const fileSummary = { id: true, mime: true, size: true } as const;
+
 export const vehicleView = {
   vehicleType: { select: { id: true, name: true, active: true } },
+  photo: { select: fileSummary },
   fuelTypes: {
     orderBy: { fuelTypeId: 'asc' },
     select: { fuelType: { select: { id: true, name: true, active: true, unit: { select: { code: true } } } } },
@@ -51,6 +54,7 @@ export function vehicleJson(vehicle: VehicleView, staff: boolean) {
     capacityKg: vehicle.capacityKg?.toFixed(2) ?? null,
     status: vehicle.status,
     vehicleType: vehicle.vehicleType,
+    photo: vehicle.photo,
     fuelTypes: vehicle.fuelTypes.map(({ fuelType }) => fuelType),
     latestOdometer: vehicle.odometer[0] ?? null,
   };
@@ -76,7 +80,8 @@ export async function writtenVehicle(tx: Prisma.TransactionClient, row: Vehicle)
     ...vehicleView.odometer,
     where: { ...vehicleView.odometer.where, companyId, vehicleId },
   });
-  return vehicleJson({ ...row, vehicleType, fuelTypes, odometer }, true);
+  const photo = await tx.vehiclePhoto.findUnique({ where: { companyId_vehicleId: { companyId, vehicleId } }, select: fileSummary });
+  return vehicleJson({ ...row, vehicleType, fuelTypes, odometer, photo }, true);
 }
 
 export async function lockCompany(tx: Prisma.TransactionClient, actor: Actor) {

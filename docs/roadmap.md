@@ -22,7 +22,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-004 | Login web y móvil | 003 | Validada en desarrollo |
 | TASK-005 | Catálogos y configuración | 003 | Validada en desarrollo |
 | TASK-006 | Vehículos y asignaciones | 004,005 | En validación |
-| TASK-007 | Archivos privados | 006 | Pendiente |
+| TASK-007 | Archivos privados | 006 | En implementación |
 | TASK-008 | Infraestructura offline | 004,005,006 | Pendiente |
 | TASK-009 | Finanzas backend | 005,006,008 | Pendiente |
 | TASK-010 | Finanzas web | 009 | Pendiente |

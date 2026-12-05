@@ -39,6 +39,73 @@ function More({ cursor, loading, load }: { cursor?: string; loading: boolean; lo
   return <button type="button" className="auth-link" onClick={() => void load(cursor)}>Ver más</button>;
 }
 
+function VehiclePhotoPanel({ vehicle, manage, onChange, fail, notify }: {
+  vehicle: Vehicle; manage: boolean; onChange: () => Promise<void>;
+  fail: (failure: unknown) => void; notify: (message: string) => void;
+}) {
+  const [preview, setPreview] = useState(false);
+  const [url, setUrl] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const { id, plate } = vehicle;
+
+  useEffect(() => {
+    if (!preview) return;
+    let active = true;
+    let objectUrl: string | undefined;
+    void vehicleApi.downloadPhoto(id).then((file) => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(file);
+      setUrl(objectUrl);
+    }).catch((failure: unknown) => {
+      if (active) {
+        setPreview(false);
+        setUrl(undefined);
+        fail(failure);
+      }
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [fail, id, preview]);
+
+  async function attach(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const file = new FormData(event.currentTarget).get('photo');
+    if (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024) {
+      fail(new ApiError(400, 'Selecciona una imagen de hasta 10 MiB.'));
+      return;
+    }
+    setSaving(true);
+    try {
+      await vehicleApi.uploadPhoto(id, file);
+      await onChange();
+      notify('Foto registrada.');
+    } catch (failure) { fail(failure); }
+    finally { setSaving(false); }
+  }
+
+  if (!vehicle.photo) return manage ? (
+    <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" aria-busy={saving}
+      onSubmit={(event) => void attach(event)}>
+      <label>Foto del vehículo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} /></label>
+      <button className="auth-link" disabled={saving}>{saving ? 'Guardando…' : 'Adjuntar foto'}</button>
+    </form>
+  ) : null;
+
+  return (
+    <div className="space-y-2">
+      <button type="button" className="auth-link" aria-expanded={preview} onClick={() => {
+        if (preview) setUrl(undefined);
+        setPreview(!preview);
+      }}>{preview ? 'Ocultar foto' : 'Ver foto'}</button>
+      {preview && (url
+        ? <img src={url} alt={`Foto del vehículo ${plate}`} className="block max-h-72 max-w-full rounded-lg object-contain" />
+        : <p role="status" className="text-sm text-muted-foreground">Cargando foto…</p>)}
+    </div>
+  );
+}
+
 function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
   vehicle: Vehicle;
   manage: boolean;
@@ -59,6 +126,7 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
         <div><dt>Kilometraje</dt><dd>{vehicle.latestOdometer ? `${vehicle.latestOdometer.km} km` : 'Sin lecturas'}</dd></div>
         {vehicle.purchaseAmount != null && <div><dt>Importe de compra</dt><dd>Bs {vehicle.purchaseAmount}</dd></div>}
       </dl>
+      <VehiclePhotoPanel vehicle={vehicle} manage={manage} onChange={onChange} fail={fail} notify={notify} />
       {staff && (
         <label>Sección del vehículo
           <select value={selected} onChange={(event) => select(event.target.value as typeof selected)}>
@@ -125,6 +193,7 @@ function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; man
   const items = usePage<Document>(load, fail);
   const [types, setTypes] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
   const [pending, setPending] = useState<{ key: string; id: string }>();
   useEffect(() => {
     if (manage) void catalogApi.options().then(({ catalogs }) => setTypes(catalogs['document-types'])).catch(fail);
@@ -151,6 +220,40 @@ function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; man
     } catch (error) { fail(error); }
     finally { setBusy(false); }
   }
+
+  async function attach(event: FormEvent<HTMLFormElement>, documentId: string) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get('attachment');
+    if (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024) {
+      fail(new ApiError(400, 'Selecciona un archivo de hasta 10 MiB.'));
+      return;
+    }
+    setFileBusy(true);
+    try {
+      await vehicleApi.uploadDocumentFile(vehicleId, documentId, file);
+      form.reset();
+      notify('Archivo adjuntado.');
+      await items.load();
+    } catch (error) { fail(error); }
+    finally { setFileBusy(false); }
+  }
+
+  async function download(doc: Document) {
+    if (!doc.attachment) return;
+    setFileBusy(true);
+    try {
+      const blob = await vehicleApi.downloadDocumentFile(vehicleId, doc.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `documento-${doc.attachment.id}.${doc.attachment.mime.split('/')[1]}`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Descarga iniciada.');
+    } catch (error) { fail(error); }
+    finally { setFileBusy(false); }
+  }
   return (
     <div className="space-y-3">
       <h4 className="font-medium">Documentos del vehículo</h4>
@@ -174,6 +277,20 @@ function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; man
           <li key={doc.id}>
             {doc.documentType.name} · {doc.number}
             {doc.issuedOn && ` · Emisión ${doc.issuedOn}`}{doc.expiresOn && ` · Vence ${doc.expiresOn}`}
+            {doc.attachment ? (
+              <div>
+                <button type="button" className="auth-link" disabled={fileBusy}
+                  aria-label={`Descargar archivo del documento ${doc.number}`} onClick={() => void download(doc)}>Descargar archivo</button>
+              </div>
+            ) : manage && (
+              <form className="my-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+                onSubmit={(event) => void attach(event, doc.id)}>
+                <label>Archivo para {doc.number}
+                  <input type="file" name="attachment" accept="application/pdf,image/jpeg,image/png,image/webp" required disabled={fileBusy} />
+                </label>
+                <button className="auth-link" disabled={fileBusy}>Adjuntar archivo</button>
+              </form>
+            )}
           </li>
         ))}
       </ul>

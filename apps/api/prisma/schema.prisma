@@ -337,6 +337,7 @@ model Vehicle {
   assignments    VehicleUser[]
   fuelTypes      VehicleFuelType[]
   documents      VehicleDocument[]
+  photo          VehiclePhoto?
   odometer       VehicleOdometerLog[]
 
   @@unique([companyId, id])
@@ -384,10 +385,40 @@ model VehicleDocument {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   vehicle        Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   documentType   DocumentType @relation(fields: [companyId, documentTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  attachment     VehicleDocumentFile?
 
+  @@unique([companyId, id])
   @@index([companyId, vehicleId, id])
   @@index([companyId, documentTypeId])
   @@map("vehicle_documents")
+}
+
+model VehicleDocumentFile {
+  id         String   @id @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  mime       String
+  size       Int
+  checksum   String   @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  document   VehicleDocument @relation(fields: [companyId, documentId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, documentId])
+  @@map("vehicle_document_files")
+}
+
+model VehiclePhoto {
+  id        String   @id @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  mime      String
+  size      Int
+  checksum  String   @db.Char(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle   Vehicle  @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, vehicleId])
+  @@map("vehicle_photos")
 }
 
 model VehicleOdometerLog {

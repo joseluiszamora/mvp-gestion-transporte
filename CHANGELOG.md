@@ -1,5 +1,11 @@
 # Changelog
 
+## En desarrollo — TASK-007
+
+- Carga y descarga autorizada de archivos en documentos vehiculares. Los metadatos y el checksum se registran en PostgreSQL y el contenido reside en un volumen privado de la API.
+- Foto privada opcional por vehículo, con vista previa en el panel y acceso limitado a los roles y asignaciones vigentes.
+- Las migraciones de archivos y fotos se aplicaron y verificaron en Neon con un respaldo previo restaurado en una instancia aislada.
+
 ## En desarrollo — TASK-006
 
 - Gestión web de vehículos y combustibles múltiples, asignación y revocación de conductores, metadatos de documentos y kilometraje histórico.

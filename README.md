@@ -35,6 +35,8 @@ npm run dev -w @transporte/admin
 
 La web abre en `http://localhost:5173` y Vite envía `/api/v1` a la API local. Para iniciar sesión, aprovisiona el [administrador de desarrollo](docs/tasks/TASK-003.md#administrador-de-desarrollo). La API publica `GET http://127.0.0.1:3000/api/v1/health` y `GET http://127.0.0.1:3000/api/v1/openapi.json`. Health comprueba que el proceso HTTP responde. Un administrador puede abrir **Mi perfil → Contraseñas de usuarios** para cambiar la contraseña de una cuenta de su empresa. `GET /api/v1/ready` comprueba que la API puede consultar PostgreSQL y devuelve `503` si la base no está disponible.
 
+Para habilitar las fotos y los adjuntos de vehículos, configura `FILE_STORAGE_DIR` en `.env` con una ruta absoluta privada y persistente. En web, abre un vehículo desde **Mi perfil → Vehículos**. Puedes adjuntar la foto desde el detalle y el archivo de un documento desde **Documentos**. [Volumen y restauración](docs/deployment.md#archivos-privados).
+
 Para abrir Android en un teléfono autorizado o emulador:
 
 ```bash

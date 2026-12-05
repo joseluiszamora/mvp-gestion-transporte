@@ -1,7 +1,9 @@
-import { json } from 'express';
+import { json, raw } from 'express';
 import { z } from 'zod';
 import { AuthError, authErrors, createManagementRouter, guardWeb, requireActor, requirePermission } from '../auth/auth-router.js';
 import type { AuthService } from '../auth/auth-service.js';
+import { maxFileSize } from './vehicle-files.js';
+import type { VehicleFiles } from './vehicle-files.js';
 import { assignmentInput, createVehicle, documentInput, odometerInput, patchVehicle, vehiclePermissions, vehicleStatus } from './vehicle-input.js';
 import { VehicleError } from './vehicle-repository.js';
 import type { VehicleService } from './vehicle-service.js';
@@ -20,13 +22,17 @@ function paged<T extends { id: string }>(rows: T[], limit: number) {
 }
 
 const vehicleErrors: typeof authErrors = (error, request, response, next) => {
+  if (error?.type === 'encoding.unsupported') {
+    error = new VehicleError(415, 'UNSUPPORTED_FILE_ENCODING', 'Envía el archivo sin compresión HTTP.');
+  }
   authErrors(error instanceof VehicleError ? new AuthError(error.status, error.code, error.message) : error, request, response, next);
 };
 
-export function createVehicleRouter(auth: AuthService, service: VehicleService, origins: ReadonlySet<string>) {
+export function createVehicleRouter(auth: AuthService, service: VehicleService, origins: ReadonlySet<string>, files?: VehicleFiles) {
   const router = createManagementRouter(origins);
   const manage = requirePermission(auth, vehiclePermissions.manage);
   const body = json({ limit: '16kb' });
+  const fileBody = raw({ limit: maxFileSize, type: () => true, inflate: false });
   router.use(requireActor(auth));
 
   router.get('/', async (request, response) => {
@@ -71,6 +77,41 @@ export function createVehicleRouter(auth: AuthService, service: VehicleService, 
     guardWeb(request, origins);
     const result = await service.addDocument(response.locals.actor, id.parse(request.params.id), documentInput.parse(request.body), response.locals.requestId);
     response.status(result.created ? 201 : 200).json(result.row);
+  });
+  const filePath = '/:id/documents/:documentId/content';
+  const storageUnavailable = () => new VehicleError(503, 'VEHICLE_DOCUMENT_FILE_UNAVAILABLE', 'El almacenamiento de documentos no está disponible.');
+  router.post(filePath, manage, (request, _response, next) => {
+    guardWeb(request, origins);
+    if (!files) throw storageUnavailable();
+    id.parse(request.params.id);
+    id.parse(request.params.documentId);
+    next();
+  }, fileBody, async (request, response) => {
+    const format = request.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+    const result = await files!.upload(response.locals.actor, id.parse(request.params.id), id.parse(request.params.documentId),
+      request.body, format, response.locals.requestId);
+    response.status(result.created ? 201 : 200).json(result.file);
+  });
+  router.get(filePath, async (request, response) => {
+    if (!files) throw storageUnavailable();
+    const file = await files.download(response.locals.actor, id.parse(request.params.id), id.parse(request.params.documentId));
+    response.set('X-Content-Type-Options', 'nosniff').attachment(file.filename).type(file.mime).send(file.bytes);
+  });
+  const photoStorageUnavailable = () => new VehicleError(503, 'VEHICLE_PHOTO_UNAVAILABLE', 'El almacenamiento de fotos no está disponible.');
+  router.post('/:id/photo', manage, (request, _response, next) => {
+    guardWeb(request, origins);
+    if (!files) throw photoStorageUnavailable();
+    id.parse(request.params.id);
+    next();
+  }, fileBody, async (request, response) => {
+    const format = request.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+    const result = await files!.uploadPhoto(response.locals.actor, id.parse(request.params.id), request.body, format, response.locals.requestId);
+    response.status(result.created ? 201 : 200).json(result.file);
+  });
+  router.get('/:id/photo', async (request, response) => {
+    if (!files) throw photoStorageUnavailable();
+    const file = await files.downloadPhoto(response.locals.actor, id.parse(request.params.id));
+    response.set('X-Content-Type-Options', 'nosniff').attachment(file.filename).type(file.mime).send(file.bytes);
   });
   router.get('/:id/odometer', async (request, response) => {
     const query = pagination.parse(request.query);

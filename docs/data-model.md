@@ -20,7 +20,9 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 | fuel_types | company_id, name, unit_id, active | unique company/name |
 | vehicle_fuel_types | company_id, vehicle_id, fuel_type_id | unique pareja |
 | document_types | company_id, name, active | catálogo |
-| vehicle_documents | company_id, vehicle_id, document_type_id, number, issued_on, expires_on | fechas coherentes; los comprobantes y archivos corresponden a TASK-007 |
+| vehicle_documents | company_id, vehicle_id, document_type_id, number, issued_on, expires_on | fechas coherentes |
+| vehicle_document_files | company_id, document_id, mime, size, checksum, created_at | FK compuesta al documento de la misma empresa, un archivo opcional por documento, UUID como nombre físico y SHA-256 |
+| vehicle_photos | company_id, vehicle_id, mime, size, checksum, created_at | FK compuesta al vehículo de la misma empresa, una foto opcional por vehículo, UUID como nombre físico y SHA-256 |
 | vehicle_odometer_logs | company_id, vehicle_id, km, occurred_at, created_by, voided_at | km >=0; orden cronológico validado; source_movement_id se incorpora con movimientos financieros |
 | financial_categories | company_id, type, parent_id, name, kind, active | parent mismo tipo/empresa, sin ciclos; kind GENERAL/FUEL/PART |
 | payment_methods | company_id, name, active | catálogo |

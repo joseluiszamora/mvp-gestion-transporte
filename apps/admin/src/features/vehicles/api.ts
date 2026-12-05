@@ -24,6 +24,7 @@ export type Vehicle = {
   status: VehicleStatus;
   notes?: string | null;
   vehicleType: { id: string; name: string; active: boolean };
+  photo: VehiclePhoto | null;
   fuelTypes: { id: string; name: string; active: boolean; unit: { code: string } }[];
   latestOdometer: { km: number; occurredAt: string } | null;
 };
@@ -35,7 +36,11 @@ export type Assignment = {
 export type Document = {
   id: string; number: string; issuedOn: string | null; expiresOn: string | null;
   documentType: { id: string; name: string; active: boolean };
+  attachment: DocumentFile | null;
 };
+type ImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
+type VehiclePhoto = { id: string; mime: ImageMime; size: number };
+export type DocumentFile = { id: string; mime: 'application/pdf' | ImageMime; size: number };
 export type Reading = { id: string; km: number; occurredAt: string };
 type Driver = { id: string; name: string; emailNormalized: string };
 type Page<T> = { data: T[]; nextCursor: string | null };
@@ -51,6 +56,8 @@ function pathWithCursor(path: string, cursor?: string, search?: string) {
 export const vehicleApi = {
   list: (cursor?: string, search?: string) => authenticatedRequest<Page<Vehicle>>(pathWithCursor('/vehicles', cursor, search)),
   detail: (id: string) => authenticatedRequest<Vehicle>(`/vehicles/${encodeURIComponent(id)}`),
+  uploadPhoto: (id: string, file: File) => authenticatedRequest<VehiclePhoto>(`/vehicles/${id}/photo`, { body: file }),
+  downloadPhoto: (id: string) => authenticatedRequest<Blob>(`/vehicles/${id}/photo`, { download: true }),
   save: (data: Input, id?: string) => authenticatedRequest<Vehicle>(
     id ? `/vehicles/${encodeURIComponent(id)}` : '/vehicles',
     { method: id ? 'PATCH' : 'POST', body: data },
@@ -61,6 +68,12 @@ export const vehicleApi = {
   revoke: (id: string, userId: string) => authenticatedRequest<void>(`/vehicles/${id}/assignments/${userId}`, { method: 'DELETE' }),
   documents: (id: string, cursor?: string) => authenticatedRequest<Page<Document>>(pathWithCursor(`/vehicles/${id}/documents`, cursor)),
   document: (id: string, data: Input) => authenticatedRequest<Document>(`/vehicles/${id}/documents`, { body: data }),
+  uploadDocumentFile: (id: string, documentId: string, file: File) => authenticatedRequest<DocumentFile>(
+    `/vehicles/${id}/documents/${documentId}/content`, { body: file },
+  ),
+  downloadDocumentFile: (id: string, documentId: string) => authenticatedRequest<Blob>(
+    `/vehicles/${id}/documents/${documentId}/content`, { download: true },
+  ),
   odometer: (id: string, cursor?: string) => authenticatedRequest<Page<Reading>>(pathWithCursor(`/vehicles/${id}/odometer`, cursor)),
   readOdometer: (id: string, data: Input) => authenticatedRequest<Reading>(`/vehicles/${id}/odometer`, { body: data }),
 };
