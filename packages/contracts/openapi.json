@@ -3049,6 +3049,60 @@
         }
       }
     },
+    "/movements/{id}/attachments": {
+      "post": {
+        "operationId": "uploadMovementAttachment",
+        "summary": "Adjuntar un comprobante privado a un movimiento",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/MovementId" },
+          { "$ref": "#/components/parameters/CsrfProtection" },
+          { "$ref": "#/components/parameters/MovementAttachmentId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": { "schema": { "type": "string", "format": "binary" } },
+            "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+            "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+            "image/png": { "schema": { "type": "string", "format": "binary" } },
+            "image/webp": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Comprobante guardado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementAttachment" } } } },
+          "200": { "description": "Reintento idéntico", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementAttachment" } } } },
+          "400": { "description": "Solicitud inválida" },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso u origen rechazado" },
+          "404": { "description": "Movimiento fuera del alcance" },
+          "409": { "description": "ID de comprobante reutilizado con otros datos" },
+          "413": { "description": "Comprobante superior a 10 MiB" },
+          "415": { "description": "Formato de archivo no admitido" },
+          "503": { "description": "Almacenamiento privado no disponible" }
+        }
+      }
+    },
+    "/attachments/{id}/content": {
+      "get": {
+        "operationId": "downloadMovementAttachment",
+        "summary": "Descargar un comprobante dentro del alcance autorizado",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/AttachmentId" }],
+        "responses": {
+          "200": { "description": "Contenido del comprobante", "content": {
+            "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+            "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+            "image/png": { "schema": { "type": "string", "format": "binary" } },
+            "image/webp": { "schema": { "type": "string", "format": "binary" } }
+          } },
+          "401": { "description": "Sesión no válida" },
+          "403": { "description": "Permiso de consulta requerido" },
+          "404": { "description": "Comprobante fuera del alcance" },
+          "503": { "description": "Contenido no disponible o checksum inválido" }
+        }
+      }
+    },
     "/sync/devices": {
       "post": {
         "operationId": "registerSyncDevice",
@@ -3168,6 +3222,19 @@
   "components": {
     "parameters": {
       "MovementId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "MovementAttachmentId": {
+        "name": "X-Attachment-Id",
+        "in": "header",
+        "required": true,
+        "description": "UUID estable para reintentar el mismo contenido.",
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "AttachmentId": {
         "name": "id",
         "in": "path",
         "required": true,
@@ -4614,7 +4681,7 @@
       },
       "Movement": {
         "type": "object",
-        "required": ["id", "type", "category", "paymentMethod", "amount", "operationDate", "status", "createdBy", "version"],
+        "required": ["id", "type", "category", "paymentMethod", "amount", "operationDate", "status", "createdBy", "version", "attachments"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
@@ -4623,6 +4690,7 @@
           "category": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" }, "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] }, "kind": { "type": "string", "enum": ["GENERAL", "FUEL", "PART"] } }, "required": ["id", "name", "type", "kind"], "additionalProperties": false },
           "paymentMethod": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
           "supplier": { "type": ["object", "null"], "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
+          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/MovementAttachment" } },
           "amount": { "type": "string", "pattern": "^[0-9]{1,12}\\.[0-9]{2}$" },
           "description": { "type": ["string", "null"], "maxLength": 500 },
           "reference": { "type": ["string", "null"], "maxLength": 120 },
@@ -4637,6 +4705,17 @@
           "version": { "type": "integer", "minimum": 1 },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      },
+      "MovementAttachment": {
+        "type": "object",
+        "required": ["id", "mime", "size", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "mime": { "type": "string", "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"] },
+          "size": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+          "createdAt": { "type": "string", "format": "date-time" }
         },
         "additionalProperties": false
       },

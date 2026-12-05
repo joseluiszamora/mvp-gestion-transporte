@@ -30,6 +30,7 @@ const movementView = {
   paymentMethod: { select: { id: true, name: true } },
   vehicle: { select: { id: true, code: true, plate: true } },
   supplier: { select: { id: true, name: true } },
+  attachments: { orderBy: { createdAt: 'asc' }, select: { id: true, mime: true, size: true, createdAt: true } },
 } as const;
 
 type MovementView = Prisma.FinancialMovementGetPayload<{ include: typeof movementView }>;
@@ -47,6 +48,7 @@ function movementJson(row: MovementView) {
     category: row.category,
     paymentMethod: row.paymentMethod,
     supplier: row.supplier,
+    attachments: row.attachments.map(({ id, mime, size, createdAt }) => ({ id, mime, size, createdAt: createdAt.toISOString() })),
     amount: row.amount.toFixed(2),
     description: row.description,
     reference: row.reference,

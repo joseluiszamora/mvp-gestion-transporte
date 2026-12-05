@@ -22,7 +22,7 @@ Base /api/v1; JSON, UUID, dinero string decimal, fechas YYYY-MM-DD y timestamps 
 | GET /fuel-records, /part-purchases | proyecciones financieras |
 | POST /sync/push, GET /sync/pull | outbox y cambios |
 | POST /sync/devices | registrar instalación móvil de la sesión |
-| POST /movements/:id/attachments | multipart privado, attachmentId estable |
+| POST /movements/:id/attachments | archivo binario privado, encabezado `X-Attachment-Id` UUID estable |
 | GET /attachments/:id/content | descarga autorizada |
 | POST /imports/movements/preview | multipart .xlsx |
 | GET /imports/:id | resultado validación |
@@ -42,6 +42,8 @@ Ejemplo ficticio. `amount` debe ser string decimal positivo de hasta 12 enteros 
 `GET /movements` admite `type`, `status`, `from`, `to`, `vehicleId`, `categoryId`, `paymentMethodId`, `limit` y `cursor`; por defecto excluye anulados. `movements.read_all` consulta la empresa. `movements.read_own` limita al actor y sus vehículos asignados vigentes.
 
 `PATCH /movements/{id}` requiere permiso `movements.manage`, `expectedVersion` y `reason`. Cada corrección incrementa la versión y guarda before/after en auditoría. `POST /movements/{id}/void` recibe `expectedVersion` y `reason`, conserva el registro como `VOIDED` y lo excluye de la consulta predeterminada. Una versión obsoleta devuelve 409 con la versión y el estado actuales.
+
+Las respuestas de movimientos incluyen `attachments` con metadatos. `POST /movements/{id}/attachments` envía el archivo sin compresión HTTP y `X-Attachment-Id` con UUID estable. Se admiten PDF, JPEG, PNG y WebP hasta 10 MiB. El autor puede adjuntar a sus movimientos mientras conserva la asignación vigente; `movements.manage` habilita adjuntar a movimientos de la empresa. El mismo ID y contenido devuelve 200; contenido diferente devuelve 409. `GET /attachments/{id}/content` vuelve a comprobar el alcance de lectura del movimiento y verifica SHA-256 antes de descargar el contenido privado.
 
 Los ingresos `SERVICE` se pueden registrar varias veces por vehículo y fecha. Un ingreso `DAILY` no se puede combinar con servicios activos de ese vehículo y fecha; solo puede existir un `DAILY` activo. La validación se serializa por empresa dentro de una transacción. No DELETE financiero.
 

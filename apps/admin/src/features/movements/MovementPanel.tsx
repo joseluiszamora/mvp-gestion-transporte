@@ -1,0 +1,547 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { ApiError, errorMessage } from '../auth/api';
+import type { Profile } from '../auth/api';
+import { catalogApi } from '../catalogs/api';
+import type { Entry } from '../catalogs/api';
+import { vehicleApi } from '../vehicles/api';
+import type { Vehicle } from '../vehicles/api';
+import { movementApi, movementLabels } from './api';
+import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType } from './api';
+
+type OnExpired = (message: string) => void;
+type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[] };
+type SaveMovement = (input: MovementInput, reason?: string) => Promise<void>;
+type PendingAttachment = { id: string; file: File };
+
+function todayInBusinessZone() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+}
+
+function initialInput(movement?: Movement): MovementInput {
+  return {
+    type: movement?.type ?? 'EXPENSE',
+    incomeMode: movement?.incomeMode ?? null,
+    vehicleId: movement?.vehicle?.id ?? null,
+    categoryId: movement?.category.id ?? '',
+    paymentMethodId: movement?.paymentMethod.id ?? '',
+    supplierId: movement?.supplier?.id ?? null,
+    amount: movement?.amount ?? '',
+    description: movement?.description ?? null,
+    reference: movement?.reference ?? null,
+    operationDate: movement?.operationDate ?? todayInBusinessZone(),
+  };
+}
+
+function MovementEditor({
+  initial,
+  options,
+  vehicles,
+  canManage,
+  onSave,
+  onCancel,
+}: {
+  initial?: Movement;
+  options: MovementOptions;
+  vehicles: Vehicle[];
+  canManage: boolean;
+  onSave: SaveMovement;
+  onCancel: () => void;
+}) {
+  const defaults = initialInput(initial);
+  const [type, setType] = useState<MovementType>(defaults.type);
+  const [incomeMode, setIncomeMode] = useState<IncomeMode>(defaults.incomeMode ?? 'SERVICE');
+  const [categoryId, setCategoryId] = useState(defaults.categoryId);
+  const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
+  const [supplierId, setSupplierId] = useState(defaults.supplierId ?? '');
+  const [vehicleId, setVehicleId] = useState(defaults.vehicleId ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const categories = useMemo(() => options.categories.filter((entry) => entry.type === type && entry.kind === 'GENERAL'), [options.categories, type]);
+
+  useEffect(() => {
+    if (!categories.some((entry) => entry.id === categoryId)) setCategoryId(categories[0]?.id ?? '');
+  }, [categories, categoryId]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const movementType = String(form.get('type')) as MovementType;
+    const vehicleId = String(form.get('vehicleId') ?? '').trim() || null;
+    const input: MovementInput = {
+      type: movementType,
+      incomeMode: movementType === 'INCOME' ? String(form.get('incomeMode')) as IncomeMode : null,
+      vehicleId,
+      categoryId: String(form.get('categoryId') ?? ''),
+      paymentMethodId: String(form.get('paymentMethodId') ?? ''),
+      supplierId: String(form.get('supplierId') ?? '').trim() || null,
+      amount: String(form.get('amount') ?? '').trim(),
+      description: String(form.get('description') ?? '').trim() || null,
+      reference: String(form.get('reference') ?? '').trim() || null,
+      operationDate: String(form.get('operationDate') ?? ''),
+    };
+    const reason = initial ? String(form.get('reason') ?? '').trim() : undefined;
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(input, reason);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="finance-editor" aria-busy={busy} onSubmit={(event) => void submit(event)}>
+      <h3>{initial ? 'Corregir movimiento' : 'Nuevo movimiento'}</h3>
+      {error && <p className="finance-alert" role="alert">{error}</p>}
+      <div className="finance-form-grid">
+        <label>Tipo
+          <select name="type" value={type} onChange={(event) => setType(event.target.value as MovementType)}>
+            <option value="INCOME">Ingreso</option>
+            <option value="EXPENSE">Egreso</option>
+          </select>
+        </label>
+        {type === 'INCOME' && (
+          <label>Modalidad
+            <select name="incomeMode" value={incomeMode} onChange={(event) => setIncomeMode(event.target.value as IncomeMode)}>
+              <option value="SERVICE">Por servicio</option>
+              <option value="DAILY">Jornada</option>
+            </select>
+          </label>
+        )}
+        <label>Categoría
+          <select name="categoryId" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} required disabled={!categories.length}>
+            <option value="">Selecciona una categoría</option>
+            {categories.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </label>
+        <label>Método de pago
+          <select name="paymentMethodId" value={paymentMethodId} onChange={(event) => setPaymentMethodId(event.target.value)} required>
+            <option value="">Selecciona un método</option>
+            {options.paymentMethods.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </label>
+        <label>Importe (BOB)
+          <input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" defaultValue={defaults.amount} required maxLength={15} />
+          <span className="finance-hint">Hasta dos decimales; usa punto como separador.</span>
+        </label>
+        <label>Fecha de operación
+          <input name="operationDate" type="date" defaultValue={defaults.operationDate} required />
+        </label>
+        <label>Vehículo{!canManage || type === 'INCOME' ? ' (obligatorio)' : ''}
+          <select name="vehicleId" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} required={!canManage || type === 'INCOME'}>
+            <option value="">{canManage && type === 'EXPENSE' ? 'Sin vehículo' : 'Selecciona un vehículo'}</option>
+            {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.code} · {vehicle.plate}</option>)}
+            {defaults.vehicleId && !vehicles.some(({ id }) => id === defaults.vehicleId) && (
+              <option value={defaults.vehicleId}>{initial?.vehicle?.code ?? 'Vehículo actual'} · {initial?.vehicle?.plate ?? ''}</option>
+            )}
+          </select>
+        </label>
+        <label>Proveedor (opcional)
+          <select name="supplierId" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+            <option value="">Sin proveedor</option>
+            {options.suppliers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </label>
+        <label>Referencia (opcional)
+          <input name="reference" type="text" maxLength={120} defaultValue={defaults.reference ?? ''} />
+        </label>
+        <label className="finance-span-two">Descripción (opcional)
+          <textarea name="description" rows={2} maxLength={500} defaultValue={defaults.description ?? ''} />
+        </label>
+        {initial && <label className="finance-span-two">Motivo de la corrección
+          <input name="reason" type="text" minLength={3} maxLength={500} required />
+        </label>}
+      </div>
+      {!categories.length && <p className="finance-hint">No hay categorías generales activas para este tipo.</p>}
+      <div className="finance-actions">
+        <button className="finance-primary" disabled={busy || !categories.length || !options.paymentMethods.length}>
+          {busy ? 'Guardando…' : initial ? 'Guardar corrección' : 'Registrar movimiento'}
+        </button>
+        <button className="finance-secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
+  const [options, setOptions] = useState<MovementOptions>({ categories: [], paymentMethods: [], suppliers: [] });
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicleCursor, setVehicleCursor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setBusy(true);
+    const report = (failure: unknown) => {
+      if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
+      else if (!cancelled) setError(errorMessage(failure));
+    };
+    const loads = [catalogApi.options().then((catalogs) => {
+      if (!cancelled) setOptions({
+        categories: catalogs.catalogs['financial-categories'],
+        paymentMethods: catalogs.catalogs['payment-methods'],
+        suppliers: catalogs.catalogs.suppliers,
+      });
+    }).catch(report)];
+    if (canReadVehicles) loads.push(vehicleApi.list().then((vehiclePage) => {
+      if (!cancelled) {
+        setVehicles(vehiclePage.data);
+        setVehicleCursor(vehiclePage.nextCursor);
+      }
+    }).catch(report));
+    Promise.all(loads).finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, [canReadVehicles, onExpired]);
+
+  const loadMoreVehicles = useCallback(async () => {
+    if (!vehicleCursor) return;
+    setBusy(true);
+    setError('');
+    try {
+      const page = await vehicleApi.list(vehicleCursor);
+      setVehicles((current) => [...current, ...page.data]);
+      setVehicleCursor(page.nextCursor);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
+      else setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }, [onExpired, vehicleCursor]);
+
+  return { options, vehicles, vehicleCursor, loadMoreVehicles, busy, error };
+}
+
+export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpired: OnExpired }) {
+  const canRead = profile.permissions.includes('movements.read_all') || profile.permissions.includes('movements.read_own');
+  const canCreate = profile.permissions.includes('movements.create');
+  const canManage = profile.permissions.includes('movements.manage');
+  const [filters, setFilters] = useState<MovementFilters>({ status: 'ACTIVE' });
+  const [rows, setRows] = useState<Movement[]>();
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [selected, setSelected] = useState<Movement>();
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [editor, setEditor] = useState<'create' | 'edit'>();
+  const [voiding, setVoiding] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment>();
+  const canReadVehicles = profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned');
+  const { options, vehicles, vehicleCursor, loadMoreVehicles, busy: optionsBusy, error: optionsError } = useOptions(onExpired, canReadVehicles);
+
+  const fail = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
+    else setError(errorMessage(failure));
+  }, [onExpired]);
+
+  const load = useCallback(async (cursor?: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      const page = await movementApi.list(filters, cursor);
+      setRows((current) => cursor ? [...(current ?? []), ...page.data] : page.data);
+      setNextCursor(page.nextCursor);
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [fail, filters]);
+
+  useEffect(() => { if (canRead) void load(); }, [canRead, load]);
+
+  async function openDetail(id: string) {
+    setDetailBusy(true);
+    setSelected(undefined);
+    setEditor(undefined);
+    setError('');
+    try {
+      setSelected(await movementApi.detail(id));
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  async function refreshSelected() {
+    if (!selected) return;
+    const current = await movementApi.detail(selected.id);
+    setSelected(current);
+  }
+
+  async function save(input: MovementInput, reason?: string) {
+    setError('');
+    setMessage('');
+    try {
+      if (editor === 'edit' && selected) {
+        const updated = await movementApi.update(selected.id, input, selected.version, reason ?? '');
+        setSelected(updated);
+        setMessage('Corrección guardada y auditada.');
+      } else {
+        const created = await movementApi.create(crypto.randomUUID(), input);
+        setSelected(created);
+        setMessage('Movimiento registrado.');
+      }
+      setEditor(undefined);
+      await load();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
+      if (failure instanceof ApiError && failure.status === 409 && editor === 'edit' && selected) {
+        try {
+          await refreshSelected();
+          setEditor(undefined);
+          setError(`${errorMessage(failure)} Se cargó la versión actual; revisa el detalle antes de volver a corregir.`);
+          return;
+        } catch (refreshFailure) { fail(refreshFailure); }
+      }
+      throw failure;
+    }
+  }
+
+  async function voidMovement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await movementApi.void(selected.id, selected.version, voidReason.trim());
+      setSelected(result);
+      setVoiding(false);
+      setVoidReason('');
+      setMessage('Movimiento anulado. Se conservaron el registro y su auditoría.');
+      await load();
+    } catch (failure) {
+      fail(failure);
+      if (failure instanceof ApiError && failure.status === 409) {
+        try {
+          await refreshSelected();
+          setError(`${errorMessage(failure)} Se cargó la versión actual.`);
+        } catch (refreshFailure) { fail(refreshFailure); }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadAttachment(pending: PendingAttachment) {
+    if (!selected) return;
+    if (pending.file.size > 10 * 1024 * 1024) {
+      setError('El comprobante supera los 10 MiB.');
+      return;
+    }
+    setAttachmentBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const saved = await movementApi.uploadAttachment(selected.id, pending.id, pending.file);
+      await refreshSelected();
+      setMessage(`Comprobante adjuntado (${Math.ceil(saved.size / 1024)} KiB).`);
+      setPendingAttachment(undefined);
+      await load();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setAttachmentBusy(false);
+    }
+  }
+
+  async function downloadAttachment(attachment: Movement['attachments'][number]) {
+    try {
+      const blob = await movementApi.downloadAttachment(attachment.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      const extension = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[attachment.mime] ?? 'bin';
+      anchor.download = `comprobante-${attachment.id}.${extension}`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      fail(failure);
+    }
+  }
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const type = String(form.get('type') ?? '') as MovementType | '';
+    const status = String(form.get('status') ?? '') as MovementStatus | '';
+    setSelected(undefined);
+    setFilters({
+      type: type || undefined,
+      status: status || undefined,
+      from: String(form.get('from') ?? '') || undefined,
+      to: String(form.get('to') ?? '') || undefined,
+      vehicleId: String(form.get('vehicleId') ?? '') || undefined,
+      categoryId: String(form.get('categoryId') ?? '') || undefined,
+      paymentMethodId: String(form.get('paymentMethodId') ?? '') || undefined,
+    });
+  }
+
+  const canUploadSelected = Boolean(selected && selected.status === 'ACTIVE' && (
+    canManage || (canCreate && selected.createdBy === profile.user.id)
+  ));
+  const canView = canRead || canCreate || canManage;
+
+  if (!canView) return null;
+
+  return (
+    <section className="finance-panel" aria-labelledby="finance-title">
+      <div className="finance-heading">
+        <div>
+          <p className="finance-eyebrow">Gestión financiera · BOB</p>
+          <h2 id="finance-title">Ingresos y egresos</h2>
+          <p className="finance-hint">Los importes se registran con hasta dos decimales y se validan en el servidor.</p>
+        </div>
+        {canCreate && <button className="finance-primary" onClick={() => { setSelected(undefined); setError(''); setEditor('create'); }}>
+          Nuevo movimiento
+        </button>}
+      </div>
+      {error && <p className="finance-alert" role="alert">{error}</p>}
+      {message && <p className="finance-success" role="status">{message}</p>}
+      {optionsError && <p className="finance-alert" role="alert">No se pudieron cargar categorías, métodos de pago o vehículos: {optionsError}</p>}
+      {editor === 'create' && <MovementEditor options={options} vehicles={vehicles} canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
+
+      {canRead && (
+        <>
+          <form className="finance-filters" onSubmit={applyFilters}>
+            <label>Tipo
+              <select name="type" defaultValue={filters.type ?? ''}>
+                <option value="">Todos</option><option value="INCOME">Ingreso</option><option value="EXPENSE">Egreso</option>
+              </select>
+            </label>
+            <label>Estado
+              <select name="status" defaultValue={filters.status ?? 'ACTIVE'}>
+                <option value="ACTIVE">Activos</option><option value="VOIDED">Anulados</option>
+              </select>
+            </label>
+            <label>Desde<input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
+            <label>Hasta<input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
+            <label>Vehículo
+              <select name="vehicleId" defaultValue={filters.vehicleId ?? ''}>
+                <option value="">Todos</option>
+                {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.code} · {vehicle.plate}</option>)}
+              </select>
+            </label>
+            <label>Categoría
+              <select name="categoryId" defaultValue={filters.categoryId ?? ''}>
+                <option value="">Todas</option>
+                {options.categories.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+            <label>Método de pago
+              <select name="paymentMethodId" defaultValue={filters.paymentMethodId ?? ''}>
+                <option value="">Todos</option>
+                {options.paymentMethods.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+            <button className="finance-secondary" disabled={busy}>Aplicar filtros</button>
+            {vehicleCursor && <button className="finance-text-button" type="button" disabled={optionsBusy} onClick={() => void loadMoreVehicles()}>
+              Cargar más vehículos
+            </button>}
+          </form>
+          {!rows && busy && <p role="status">Cargando movimientos…</p>}
+          {!rows && error && <button className="finance-text-button" onClick={() => void load()}>Reintentar</button>}
+          {rows?.length === 0 && <p className="finance-empty">No hay movimientos para estos filtros.</p>}
+          {rows && rows.length > 0 && (
+            <div className="finance-table-scroll">
+              <table className="finance-table">
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Categoría</th><th scope="col">Vehículo</th><th scope="col">Estado</th><th scope="col" className="finance-number">Importe</th></tr></thead>
+                <tbody>{rows.map((row) => (
+                  <tr key={row.id}>
+                    <td><button className="finance-row-link" onClick={() => void openDetail(row.id)}>{row.operationDate}</button></td>
+                    <td>{movementLabels[row.type]}{row.incomeMode ? ` · ${movementLabels[row.incomeMode]}` : ''}</td>
+                    <td>{row.category.name}</td>
+                    <td>{row.vehicle ? `${row.vehicle.code} · ${row.vehicle.plate}` : 'General'}</td>
+                    <td><span className={`finance-status finance-status-${row.status.toLowerCase()}`}>{movementLabels[row.status]}</span></td>
+                    <td className="finance-number">{row.amount}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          {nextCursor && <button className="finance-secondary finance-more" disabled={busy} onClick={() => void load(nextCursor)}>
+            {busy ? 'Cargando…' : 'Ver más movimientos'}
+          </button>}
+        </>
+      )}
+
+      {detailBusy && <p role="status">Cargando detalle…</p>}
+      {selected && !editor && (
+        <section className="finance-detail" aria-labelledby="movement-detail-title">
+          <div className="finance-heading">
+            <div><p className="finance-eyebrow">Detalle · versión {selected.version}</p><h3 id="movement-detail-title">{movementLabels[selected.type]} de {selected.amount} BOB</h3></div>
+            <span className={`finance-status finance-status-${selected.status.toLowerCase()}`}>{movementLabels[selected.status]}</span>
+          </div>
+          <dl className="finance-detail-grid">
+            <div><dt>Fecha de operación</dt><dd>{selected.operationDate}</dd></div>
+            <div><dt>Categoría</dt><dd>{selected.category.name}</dd></div>
+            <div><dt>Método de pago</dt><dd>{selected.paymentMethod.name}</dd></div>
+            <div><dt>Vehículo</dt><dd>{selected.vehicle ? `${selected.vehicle.code} · ${selected.vehicle.plate}` : 'General'}</dd></div>
+            <div><dt>Proveedor</dt><dd>{selected.supplier?.name ?? 'Sin proveedor'}</dd></div>
+            <div><dt>Referencia</dt><dd>{selected.reference ?? 'Sin referencia'}</dd></div>
+            <div className="finance-span-two"><dt>Descripción</dt><dd>{selected.description ?? 'Sin descripción'}</dd></div>
+            {selected.voidReason && <div className="finance-span-two"><dt>Motivo de anulación</dt><dd>{selected.voidReason}</dd></div>}
+          </dl>
+
+          <div className="finance-attachments">
+            <div className="finance-heading">
+              <div><h4>Comprobantes</h4><p className="finance-hint">PDF, JPEG, PNG o WebP · máximo 10 MiB por archivo</p></div>
+              {canUploadSelected && <label className="finance-secondary finance-file-label">
+                {attachmentBusy ? 'Subiendo…' : 'Adjuntar archivo'}
+                <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={attachmentBusy}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) {
+                      const pending = { id: crypto.randomUUID(), file };
+                      setPendingAttachment(pending);
+                      void uploadAttachment(pending);
+                    }
+                  }} />
+              </label>}
+            </div>
+            {pendingAttachment && !attachmentBusy && <div className="finance-pending-upload" role="status">
+              <span>No se confirmó la carga de {pendingAttachment.file.name}. El reintento conservará el mismo ID.</span>
+              <div className="finance-actions">
+                <button className="finance-secondary" onClick={() => void uploadAttachment(pendingAttachment)}>Reintentar carga</button>
+                <button className="finance-text-button" onClick={() => setPendingAttachment(undefined)}>Descartar archivo</button>
+              </div>
+            </div>}
+            {selected.attachments.length === 0 ? <p className="finance-empty">Todavía no hay comprobantes adjuntos.</p> : (
+              <ul className="finance-attachment-list">
+                {selected.attachments.map((attachment) => <li key={attachment.id}>
+                  <span>{attachment.mime.split('/')[1]?.toUpperCase()} · {Math.ceil(attachment.size / 1024)} KiB · {new Date(attachment.createdAt).toLocaleDateString('es-BO')}</span>
+                  <button className="finance-text-button" onClick={() => void downloadAttachment(attachment)}>Descargar</button>
+                </li>)}
+              </ul>
+            )}
+          </div>
+
+          {canManage && selected.status === 'ACTIVE' && <div className="finance-actions">
+            <button className="finance-secondary" onClick={() => setEditor('edit')}>Corregir</button>
+            {!voiding && <button className="finance-danger" onClick={() => setVoiding(true)}>Anular</button>}
+          </div>}
+          {canManage && selected.status === 'ACTIVE' && voiding && <form className="finance-void-form" onSubmit={(event) => void voidMovement(event)}>
+            <label>Motivo de anulación
+              <input value={voidReason} onChange={(event) => setVoidReason(event.target.value)} minLength={3} maxLength={500} required />
+            </label>
+            <button className="finance-danger" disabled={busy || voidReason.trim().length < 3}>{busy ? 'Anulando…' : 'Confirmar anulación'}</button>
+            <button className="finance-secondary" type="button" disabled={busy} onClick={() => { setVoiding(false); setVoidReason(''); }}>Cancelar</button>
+          </form>}
+        </section>
+      )}
+      {editor === 'edit' && selected && <MovementEditor key={selected.id} initial={selected} options={options} vehicles={vehicles}
+        canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
+    </section>
+  );
+}

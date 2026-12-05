@@ -23,15 +23,16 @@ model Company {
   auditLogs   AuditLog[]
   syncChanges SyncChange[]
 
-  settings            CompanySettings?
-  vehicleTypes        VehicleType[]
-  documentTypes       DocumentType[]
-  paymentMethods      PaymentMethod[]
-  suppliers           Supplier[]
-  units               UnitOfMeasure[]
-  fuelTypes           FuelType[]
-  financialCategories FinancialCategory[]
-  financialMovements  FinancialMovement[]
+  settings             CompanySettings?
+  vehicleTypes         VehicleType[]
+  documentTypes        DocumentType[]
+  paymentMethods       PaymentMethod[]
+  suppliers            Supplier[]
+  units                UnitOfMeasure[]
+  fuelTypes            FuelType[]
+  financialCategories  FinancialCategory[]
+  financialMovements   FinancialMovement[]
+  financialAttachments FinancialMovementAttachment[]
 
   vehicles Vehicle[]
 
@@ -67,11 +68,12 @@ model CompanyUser {
   devices        Device[]
   syncOperations SyncOperation[]
 
-  vehicleAssignments        VehicleUser[]
-  odometerReadings          VehicleOdometerLog[]
-  createdFinancialMovements FinancialMovement[]  @relation("FinancialMovementCreator")
-  updatedFinancialMovements FinancialMovement[]  @relation("FinancialMovementUpdater")
-  voidedFinancialMovements  FinancialMovement[]  @relation("FinancialMovementVoider")
+  vehicleAssignments         VehicleUser[]
+  odometerReadings           VehicleOdometerLog[]
+  createdFinancialMovements  FinancialMovement[]           @relation("FinancialMovementCreator")
+  updatedFinancialMovements  FinancialMovement[]           @relation("FinancialMovementUpdater")
+  voidedFinancialMovements   FinancialMovement[]           @relation("FinancialMovementVoider")
+  createdMovementAttachments FinancialMovementAttachment[] @relation("MovementAttachmentCreator")
 
   @@unique([companyId, userId])
   @@index([userId])
@@ -337,29 +339,30 @@ enum FinancialMovementStatus {
 }
 
 model FinancialMovement {
-  id              String                  @id @db.Uuid
-  companyId       String                  @map("company_id") @db.Uuid
+  id              String                        @id @db.Uuid
+  companyId       String                        @map("company_id") @db.Uuid
   type            FinancialType
-  incomeMode      IncomeMode?             @map("income_mode")
-  vehicleId       String?                 @map("vehicle_id") @db.Uuid
-  categoryId      String                  @map("category_id") @db.Uuid
-  paymentMethodId String                  @map("payment_method_id") @db.Uuid
-  supplierId      String?                 @map("supplier_id") @db.Uuid
-  amount          Decimal                 @db.Decimal(14, 2)
+  incomeMode      IncomeMode?                   @map("income_mode")
+  vehicleId       String?                       @map("vehicle_id") @db.Uuid
+  categoryId      String                        @map("category_id") @db.Uuid
+  paymentMethodId String                        @map("payment_method_id") @db.Uuid
+  supplierId      String?                       @map("supplier_id") @db.Uuid
+  amount          Decimal                       @db.Decimal(14, 2)
   description     String?
   reference       String?
-  operationDate   DateTime                @map("operation_date") @db.Date
-  occurredAt      DateTime?               @map("occurred_at") @db.Timestamptz(3)
-  status          FinancialMovementStatus @default(ACTIVE)
-  createdBy       String                  @map("created_by") @db.Uuid
-  updatedBy       String?                 @map("updated_by") @db.Uuid
-  voidedBy        String?                 @map("voided_by") @db.Uuid
-  voidedAt        DateTime?               @map("voided_at") @db.Timestamptz(3)
-  voidReason      String?                 @map("void_reason")
-  version         Int                     @default(1)
-  creationHash    String                  @map("creation_hash") @db.Char(64)
-  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  operationDate   DateTime                      @map("operation_date") @db.Date
+  occurredAt      DateTime?                     @map("occurred_at") @db.Timestamptz(3)
+  status          FinancialMovementStatus       @default(ACTIVE)
+  createdBy       String                        @map("created_by") @db.Uuid
+  updatedBy       String?                       @map("updated_by") @db.Uuid
+  voidedBy        String?                       @map("voided_by") @db.Uuid
+  voidedAt        DateTime?                     @map("voided_at") @db.Timestamptz(3)
+  voidReason      String?                       @map("void_reason")
+  version         Int                           @default(1)
+  creationHash    String                        @map("creation_hash") @db.Char(64)
+  createdAt       DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  attachments     FinancialMovementAttachment[]
 
   company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicle       Vehicle?          @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -375,6 +378,25 @@ model FinancialMovement {
   @@index([companyId, vehicleId, operationDate, status, id])
   @@index([companyId, categoryId, operationDate])
   @@map("financial_movements")
+}
+
+model FinancialMovementAttachment {
+  id         String   @id @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  movementId String   @map("movement_id") @db.Uuid
+  createdBy  String   @map("created_by") @db.Uuid
+  mime       String
+  size       Int
+  checksum   String   @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movement FinancialMovement @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  author   CompanyUser       @relation("MovementAttachmentCreator", fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, movementId, createdAt, id])
+  @@map("financial_movement_attachments")
 }
 
 enum VehicleStatus {

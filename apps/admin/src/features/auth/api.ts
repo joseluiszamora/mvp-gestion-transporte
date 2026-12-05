@@ -8,17 +8,23 @@ export type Profile = {
 
 type Session = { accessToken: string; accessExpiresAt: string };
 type AccountPage = { data: Account[]; nextCursor: string | null };
-type RequestOptions = { body?: unknown; method?: 'POST' | 'PATCH' | 'DELETE'; accessToken?: string; download?: boolean };
+type RequestOptions = {
+  body?: unknown;
+  method?: 'POST' | 'PATCH' | 'DELETE';
+  accessToken?: string;
+  download?: boolean;
+  headers?: Record<string, string>;
+};
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly code?: string, readonly details?: Record<string, unknown>) {
     super(message);
   }
 }
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
 
-async function request<T>(path: string, { body, method, accessToken, download }: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string, { body, method, accessToken, download, headers }: RequestOptions = {}): Promise<T> {
   const file = body instanceof Blob ? body : undefined;
   const response = await fetch(`${apiBase}${path}`, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
@@ -28,13 +34,19 @@ async function request<T>(path: string, { body, method, accessToken, download }:
       ...(body === undefined ? {} : { 'Content-Type': file ? file.type || 'application/octet-stream' : 'application/json' }),
       ...(body !== undefined || method === 'DELETE' ? { 'X-CSRF-Protection': '1' } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...headers,
     },
     body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     signal: AbortSignal.timeout(file || download ? 60_000 : 15_000),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, typeof error.message === 'string' ? error.message : 'No se pudo completar la solicitud.');
+    throw new ApiError(
+      response.status,
+      typeof error.message === 'string' ? error.message : 'No se pudo completar la solicitud.',
+      typeof error.code === 'string' ? error.code : undefined,
+      error.details && typeof error.details === 'object' ? error.details as Record<string, unknown> : undefined,
+    );
   }
   if (download) return await response.blob() as T;
   return response.status === 204 ? undefined as T : response.json();

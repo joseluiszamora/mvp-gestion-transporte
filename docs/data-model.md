@@ -29,6 +29,7 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 | suppliers | company_id, name, contact, active | opcional |
 | units_of_measure | company_id, code, name, active | catálogo |
 | financial_movements | company_id, type, income_mode, vehicle_id?, category_id, payment_method_id, supplier_id?, amount, description?, reference?, operation_date, occurred_at?, status, created_by, updated_by?, voided_by?, voided_at?, void_reason?, version, creation_hash | amount >0; ACTIVE/VOIDED; mode SERVICE/DAILY solo ingreso; vehículo obligatorio para ingreso; referencias compuestas por empresa; ID estable e hash para reintentos |
+| financial_movement_attachments | company_id, movement_id, created_by, mime, size, checksum, created_at | varios comprobantes privados por movimiento; FK compuesta a movimiento y membresía de la misma empresa; UUID estable, tamaño máximo 10 MiB y SHA-256 |
 | financial_movement_items | company_id, movement_id, name, quantity, unit_price, subtotal, brand?, warranty_until?, installed_on?, installation_km? | qty >0, price >=0, suma = movimiento PART |
 | fuel_records | company_id, movement_id, fuel_type_id, quantity, unit_price, odometer_km, full_tank, station? | unique movement_id; cantidad >0; combustible admitido; total coherente |
 | attachments | company_id, movement_id?, vehicle_id?, storage_key, mime, size, checksum, created_by, status | propietario autorizado; exactamente un propietario lógico salvo logo de empresa |

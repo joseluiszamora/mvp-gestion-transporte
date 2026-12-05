@@ -8,6 +8,7 @@ import { createVehicleFiles } from './modules/vehicles/vehicle-files.js';
 import { createVehicleService } from './modules/vehicles/vehicle-service.js';
 import { createSyncService } from './modules/sync/sync-service.js';
 import { createMovementService } from './modules/movements/movement-service.js';
+import { createMovementAttachments } from './modules/movements/movement-attachments.js';
 
 const host = process.env.API_HOST ?? '127.0.0.1';
 const port = Number(process.env.API_PORT ?? '3000');
@@ -25,6 +26,7 @@ const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
 const origins = new Set((process.env.WEB_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean));
 const fileRoot = process.env.FILE_STORAGE_DIR?.trim();
 if (fileRoot && !isAbsolute(fileRoot)) throw new Error('FILE_STORAGE_DIR debe ser una ruta absoluta al volumen privado.');
+const privateStorage = fileRoot ? createPrivateStorage(fileRoot) : undefined;
 
 const catalogs = database ? createCatalogService(database) : undefined;
 const vehicles = database ? createVehicleService(database) : undefined;
@@ -40,7 +42,8 @@ const auth = database && catalogs && vehicles && movements ? {
   catalogs,
   vehicles,
   movements,
-  vehicleFiles: fileRoot ? createVehicleFiles(database, createPrivateStorage(fileRoot)) : undefined,
+  vehicleFiles: privateStorage ? createVehicleFiles(database, privateStorage) : undefined,
+  movementAttachments: privateStorage ? createMovementAttachments(database, privateStorage) : undefined,
   sync,
   origins,
 } : undefined;

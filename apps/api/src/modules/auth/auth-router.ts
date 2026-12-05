@@ -71,7 +71,7 @@ function browserHeaders(origins: ReadonlySet<string>): Handler {
       response.set({
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Credentials': 'true',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-CSRF-Protection',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-CSRF-Protection, X-Attachment-Id',
         'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
       });
     }

@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createApp } from '../../src/app.ts';
 import { createDatabase } from '../../src/infrastructure/database.ts';
 import { isLocalDatabase } from '../../src/infrastructure/local-database.ts';
+import { createPrivateStorage } from '../../src/modules/files/private-storage.ts';
 import { createAuthService } from '../../src/modules/auth/auth-service.ts';
 import { hashPassword } from '../../src/modules/auth/credentials.ts';
 import { createCatalogService } from '../../src/modules/catalogs/catalog-service.ts';
 import { createMovementService } from '../../src/modules/movements/movement-service.ts';
+import { createMovementAttachments } from '../../src/modules/movements/movement-attachments.ts';
 import { createSyncService } from '../../src/modules/sync/sync-service.ts';
 import { createVehicleService } from '../../src/modules/vehicles/vehicle-service.ts';
 
@@ -16,6 +21,8 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
   const databaseUrl = process.env.TENANCY_TEST_DATABASE_URL;
   assert.ok(databaseUrl && isLocalDatabase(databaseUrl, 'transporte_test'));
   const db = createDatabase(databaseUrl);
+  const filesRoot = await mkdtemp(join(tmpdir(), 'transporte-movimientos-'));
+  t.after(() => rm(filesRoot, { recursive: true, force: true }));
   const [companyA, companyB] = [randomUUID(), randomUUID()];
   const [admin, driver, foreignAdmin] = [randomUUID(), randomUUID(), randomUUID()];
   const users = [admin, driver, foreignAdmin];
@@ -32,6 +39,7 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
   t.after(async () => {
     try {
       await db.$transaction([
+        db.financialMovementAttachment.deleteMany({ where: { companyId: { in: companies } } }),
         db.financialMovement.deleteMany({ where: { companyId: { in: companies } } }),
         db.syncOperation.deleteMany({ where: { companyId: { in: companies } } }),
         db.auditLog.deleteMany({ where: { companyId: { in: companies } } }),
@@ -119,6 +127,7 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
     catalogs,
     vehicles,
     movements,
+    movementAttachments: createMovementAttachments(db, createPrivateStorage(filesRoot)),
     sync,
     origins: new Set([origin]),
   }).listen(0, '127.0.0.1');
@@ -139,6 +148,18 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
     });
     return { status: response.status, body: response.status === 204 ? null : await response.json() };
   };
+  const fileCall = async (path, { access, attachmentId, bytes, mime, csrf = true } = {}) => fetch(base + path, {
+    method: bytes ? 'POST' : 'GET',
+    headers: {
+      origin,
+      ...(csrf ? { 'x-csrf-protection': '1' } : {}),
+      ...(access ? { authorization: `Bearer ${access}` } : {}),
+      ...(attachmentId ? { 'x-attachment-id': attachmentId } : {}),
+      ...(bytes ? { 'content-type': mime ?? 'application/octet-stream' } : {}),
+    },
+    body: bytes,
+    signal: AbortSignal.timeout(7000),
+  });
   const login = async (email) => {
     const result = await call('/auth/login', { data: { email, password, client: 'mobile' } });
     assert.equal(result.status, 200);
@@ -184,6 +205,55 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
 
   const driverMovement = await create(driverAccess, expense({ vehicleId: vehicleA }));
   assert.equal(driverMovement.status, 201, JSON.stringify(driverMovement.body));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XKq8AAAAASUVORK5CYII=', 'base64');
+  const attachmentId = randomUUID();
+  const attachmentPath = `/movements/${exact.id}/attachments`;
+  const preflight = await fetch(base + attachmentPath, {
+    method: 'OPTIONS',
+    headers: {
+      origin,
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type,x-csrf-protection,x-attachment-id',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /X-Attachment-Id/i);
+  assert.equal((await fileCall(attachmentPath, { access: adminAccess, attachmentId: randomUUID(), bytes: Buffer.from('texto') })).status, 415);
+  assert.equal((await fileCall(attachmentPath, { access: adminAccess, attachmentId: randomUUID(), bytes: png, mime: 'application/pdf' })).status, 415);
+  assert.equal((await fileCall(attachmentPath, {
+    access: adminAccess, attachmentId: randomUUID(), bytes: Buffer.alloc(10 * 1024 * 1024 + 1), mime: 'application/octet-stream',
+  })).status, 413);
+  assert.equal((await fileCall(attachmentPath, { access: adminAccess, bytes: png, attachmentId, csrf: false })).status, 403);
+  const managerUploads = await Promise.all([
+    fileCall(attachmentPath, { access: adminAccess, attachmentId, bytes: png, mime: 'image/png' }),
+    fileCall(attachmentPath, { access: adminAccess, attachmentId, bytes: png, mime: 'image/png' }),
+  ]);
+  assert.deepEqual(managerUploads.map(({ status }) => status).sort(), [200, 201]);
+  const savedAttachment = await managerUploads[0].json();
+  assert.deepEqual(await managerUploads[1].json(), savedAttachment);
+  assert.equal((await call(`/movements/${exact.id}`, { access: adminAccess })).body.attachments.length, 1);
+  assert.equal((await fileCall(attachmentPath, {
+    access: driverAccess, attachmentId: randomUUID(), bytes: png, mime: 'image/png',
+  })).status, 404);
+  assert.equal((await fileCall(`/attachments/${savedAttachment.id}/content`, { access: driverAccess })).status, 404);
+  assert.equal((await fileCall(`/attachments/${savedAttachment.id}/content`, { access: foreignAccess })).status, 404);
+  assert.equal((await fileCall(`/attachments/${savedAttachment.id}/content`)).status, 401);
+  const download = await fileCall(`/attachments/${savedAttachment.id}/content`, { access: adminAccess });
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-type'), 'image/png');
+  assert.equal(download.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
+  assert.equal((await fileCall(attachmentPath, {
+    access: adminAccess, attachmentId, bytes: Buffer.from('%PDF-1.7\n%%EOF\n'), mime: 'application/pdf',
+  })).status, 409);
+
+  const driverAttachmentId = randomUUID();
+  const driverAttachment = await fileCall(`/movements/${driverMovement.body.id}/attachments`, {
+    access: driverAccess, attachmentId: driverAttachmentId, bytes: png, mime: 'image/png',
+  });
+  assert.equal(driverAttachment.status, 201);
+  assert.equal((await fileCall(`/attachments/${driverAttachmentId}/content`, { access: driverAccess })).status, 200);
+  assert.equal((await db.auditLog.count({ where: { companyId: companyA, action: 'MOVEMENT_ATTACHMENT_CREATED' } })), 2);
   assert.equal((await create(driverAccess, expense())).status, 422);
   assert.equal((await create(driverAccess, expense({ vehicleId: vehicleB }))).status, 404);
   const ownList = await call('/movements', { access: driverAccess });
@@ -265,4 +335,8 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
   assert.deepEqual(pushes.map(({ body }) => body.results[0].status).sort(), ['APPLIED', 'REPLAYED']);
   assert.equal(await db.financialMovement.count({ where: { companyId: companyA, id: syncMovement.id } }), 1);
   assert.equal((await push()).body.results[0].status, 'REPLAYED');
+  await db.vehicleUser.updateMany({ where: { companyId: companyA, vehicleId: vehicleA, userId: driver }, data: { revokedAt: new Date() } });
+  assert.equal((await call(`/movements/${driverMovement.body.id}`, { access: driverAccess })).status, 404);
+  assert.equal((await fileCall(`/attachments/${driverAttachmentId}/content`, { access: driverAccess })).status, 404);
+  assert.equal((await fileCall(`/attachments/${driverAttachmentId}/content`, { access: adminAccess })).status, 200);
 });

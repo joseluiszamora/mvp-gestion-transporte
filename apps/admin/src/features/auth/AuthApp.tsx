@@ -5,6 +5,7 @@ import type { Profile } from './api';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { PasswordAdmin } from './PasswordAdmin';
+import { MovementPanel } from '../movements/MovementPanel';
 
 export function AuthApp() {
   const [profile, setProfile] = useState<Profile>();
@@ -63,7 +64,7 @@ export function AuthApp() {
 
   return (
     <main className="grid min-h-dvh place-items-center px-5 py-10">
-      <section className={`auth-card w-full ${profile?.permissions.includes('catalogs.manage') ? 'max-w-2xl' : 'max-w-md'}`} aria-label="Gestión de Transporte">
+      <section className={`auth-card w-full ${profile?.permissions.some((permission) => permission.startsWith('movements.')) ? 'max-w-6xl' : profile?.permissions.includes('catalogs.manage') ? 'max-w-2xl' : 'max-w-md'}`} aria-label="Gestión de Transporte">
         <p className="text-sm font-semibold text-muted-foreground">Gestión de Transporte</p>
         {restoring ? <p className="mt-5" role="status">Comprobando sesión…</p> : (
           <>
@@ -78,6 +79,7 @@ export function AuthApp() {
                   <div><dt>Empresa</dt><dd>{profile.company.name}</dd></div>
                   {profile.roles.length > 0 && <div><dt>Roles</dt><dd>{profile.roles.join(', ')}</dd></div>}
                 </dl>
+                <MovementPanel profile={profile} onExpired={endSession} />
                 <button className="auth-link mt-5" disabled={busy} onClick={() => void logout()}>
                   {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}
                 </button>

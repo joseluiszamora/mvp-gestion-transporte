@@ -1,5 +1,10 @@
 # Changelog
 
+## En desarrollo — TASK-010
+
+- Panel web de movimientos con filtros, detalle, alta, corrección versionada, anulación y comprobantes privados.
+- El API protege la carga y descarga de comprobantes por empresa, autoría/asignación y permisos, con reintentos UUID y verificación SHA-256. La web conserva el UUID de una carga pendiente para reintentar sin duplicar.
+
 ## Validada en desarrollo — TASK-009
 
 - API base para consultar, registrar, corregir y anular movimientos con alcance por empresa, rol y vehículo asignado.
