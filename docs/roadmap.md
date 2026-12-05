@@ -24,7 +24,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-006 | Vehículos y asignaciones | 004,005 | En validación |
 | TASK-007 | Archivos privados | 006 | Validada en desarrollo |
 | TASK-008 | Infraestructura offline | 004,005,006 | Validada en desarrollo |
-| TASK-009 | Finanzas backend | 005,006,008 | En implementación |
+| TASK-009 | Finanzas backend | 005,006,008 | Validada en desarrollo |
 | TASK-010 | Finanzas web | 009 | Pendiente |
 | TASK-011 | Finanzas móvil offline | 007,008,009 | Pendiente |
 | TASK-012 | Combustible | 009,010,011 | Pendiente |
@@ -37,5 +37,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 ## Evidencia reciente
 
 TASK-008 quedó validada en desarrollo. La migración offline quedó aplicada en Neon con backup y restauración verificados; el API pasó sus pruebas de integración y el emulador Android validó sincronización inicial, modo avión, reinicio del proceso con acceso desde caché y revocación de permisos. El manejador de operaciones financieras pertenece a TASK-009.
+
+TASK-009 quedó validada en desarrollo con pruebas locales de API e integración contra PostgreSQL 17; su migración no se aplicó a Neon. TASK-010 continúa con la interfaz web de finanzas.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

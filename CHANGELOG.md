@@ -1,6 +1,6 @@
 # Changelog
 
-## En desarrollo — TASK-009
+## Validada en desarrollo — TASK-009
 
 - API base para consultar, registrar, corregir y anular movimientos con alcance por empresa, rol y vehículo asignado.
 - Importe decimal de dos posiciones, idempotencia de alta, versionado optimista, auditoría de cambios y reglas para no mezclar jornadas con servicios activos.

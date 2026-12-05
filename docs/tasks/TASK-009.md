@@ -1,5 +1,5 @@
 # TASK-009 — Finanzas backend
-Estado: En implementación
+Estado: Validada en desarrollo
 Dependencias: 005,006,008
 
 ## Objetivo y entregables
