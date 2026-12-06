@@ -38,8 +38,8 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 
 TASK-008 quedó validada en desarrollo. La migración offline quedó aplicada en Neon con backup y restauración verificados; el API pasó sus pruebas de integración y el emulador Android validó sincronización inicial, modo avión, reinicio del proceso con acceso desde caché y revocación de permisos. El manejador de operaciones financieras pertenece a TASK-009.
 
-TASK-009 quedó validada en desarrollo con pruebas locales de API e integración contra PostgreSQL 17; su migración no se aplicó a Neon. TASK-010 continúa con la interfaz web de finanzas.
+TASK-009 quedó validada en desarrollo con pruebas locales de API e integración contra PostgreSQL 17. La migración financiera de TASK-009 y la de comprobantes de TASK-010 se aplicaron a Neon después de respaldar y restaurar la base en un contenedor aislado; Prisma confirmó las diez migraciones sin pendientes.
 
-TASK-010 tiene en implementación el listado, formularios, corrección/anulación y comprobantes privados. Lint, typecheck, build, pruebas unitarias e integraciones del API pasan; falta la revisión visual del navegador. La migración de comprobantes se validó solo en PostgreSQL local.
+TASK-010 tiene en implementación el listado, formularios, corrección/anulación y comprobantes privados. Lint, typecheck, build, pruebas unitarias e integraciones del API pasan; falta la revisión visual del navegador.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

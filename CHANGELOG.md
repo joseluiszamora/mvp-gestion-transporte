@@ -4,6 +4,7 @@
 
 - Panel web de movimientos con filtros, detalle, alta, corrección versionada, anulación y comprobantes privados.
 - El API protege la carga y descarga de comprobantes por empresa, autoría/asignación y permisos, con reintentos UUID y verificación SHA-256. La web conserva el UUID de una carga pendiente para reintentar sin duplicar.
+- Las migraciones de finanzas y comprobantes se aplicaron en Neon después de validar el respaldo y la restauración aislada; Prisma confirma las diez migraciones al día.
 
 ## Validada en desarrollo — TASK-009
 
