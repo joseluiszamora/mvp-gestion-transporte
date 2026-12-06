@@ -127,6 +127,52 @@ class AuthApi implements SyncApiClient {
         body: {'operations': operations},
       );
 
+  @override
+  Future<SyncJson> uploadMovementAttachment({
+    required String accessToken,
+    required String movementId,
+    required String attachmentId,
+    required String mime,
+    required Uint8List bytes,
+  }) async {
+    try {
+      final response = await _http.post<Object?>(
+        '/movements/$movementId/attachments',
+        data: bytes,
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'Content-Type': mime,
+            'X-Attachment-Id': attachmentId,
+          },
+          followRedirects: false,
+        ),
+      );
+      return response.data as Json? ?? {};
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final response = error.response?.data;
+      final message = response is Json ? response['message'] : null;
+      final network = switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError => true,
+        _ => false,
+      };
+      throw AuthProblem(
+        message is String
+            ? message
+            : network
+            ? 'No se pudo cargar el comprobante; se conserva en este dispositivo.'
+            : 'El servidor rechazó el comprobante.',
+        network: network,
+        invalid: status == 401 || status == 403,
+        expired: status == 401,
+      );
+    }
+  }
+
   Future<void> logout(String refresh) async {
     await _request(
       '/auth/logout',

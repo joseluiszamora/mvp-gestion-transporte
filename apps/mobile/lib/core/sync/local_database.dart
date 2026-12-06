@@ -39,6 +39,12 @@ class PendingOperations extends Table {
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastErrorCode => text().nullable()();
   DateTimeColumn get nextAttemptAt => dateTime().nullable()();
+  TextColumn get attachmentId => text().nullable()();
+  BlobColumn get encryptedAttachmentMetadata => blob().nullable()();
+  BlobColumn get encryptedAttachmentContent => blob().nullable()();
+  BoolColumn get attachmentUploaded =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get attachmentErrorCode => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -77,10 +83,31 @@ class SyncDatabase extends _$SyncDatabase {
   );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(pendingOperations, pendingOperations.attachmentId);
+        await m.addColumn(
+          pendingOperations,
+          pendingOperations.encryptedAttachmentMetadata,
+        );
+        await m.addColumn(
+          pendingOperations,
+          pendingOperations.encryptedAttachmentContent,
+        );
+        await m.addColumn(
+          pendingOperations,
+          pendingOperations.attachmentUploaded,
+        );
+        await m.addColumn(
+          pendingOperations,
+          pendingOperations.attachmentErrorCode,
+        );
+      }
+    },
     beforeOpen: (_) async => customStatement('PRAGMA secure_delete = ON'),
   );
 }

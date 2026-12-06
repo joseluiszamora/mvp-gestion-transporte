@@ -34,6 +34,7 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 | fuel_records | company_id, movement_id, fuel_type_id, quantity, unit_price, odometer_km, full_tank, station? | unique movement_id; cantidad >0; combustible admitido; total coherente |
 | attachments | company_id, movement_id?, vehicle_id?, storage_key, mime, size, checksum, created_by, status | propietario autorizado; exactamente un propietario lógico salvo logo de empresa |
 | sync_operations | company_id, user_id, operation_id, payload_hash, result, received_at | unique company/user/operation_id |
+| sync_changes | company_id, entity_type, entity_id, operation, audience_user_id?, created_at | eventos de snapshot/cambios incrementales; `financial-movements` se filtra por permisos de lectura y asignación vigentes |
 | sync_changes | company_id, sequence, entity_type, entity_id, operation, version | cursor ordenado; cambios/tombstones transaccionales |
 | import_batches | company_id, created_by, file_hash, status, row_count, committed_at | confirmación idempotente |
 | import_rows | company_id, batch_id, row_number, normalized_payload, errors, movement_id? | unique batch/row |

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -107,11 +108,17 @@ class SyncEngine {
   Future<List<SyncJson>> cachedVehicles(SyncScope scope) =>
       store.readEntities(scope.hash, 'vehicles');
 
+  Future<List<SyncJson>> cachedEntities(SyncScope scope, String entityType) =>
+      store.readEntities(scope.hash, entityType);
+
+  Future<List<SyncJson>> cachedMovements(SyncScope scope) =>
+      cachedEntities(scope, 'financial-movements');
+
   Future<DateTime?> lastPull(SyncScope scope) async =>
       (await store.checkpoint(scope.hash))?.lastPullAt;
 
   Future<List<PendingSyncOperation>> outbox(SyncScope scope) =>
-      store.pending(scope.hash);
+      store.pending(scope.hash, includeSynced: true);
 
   Future<bool> enqueue({
     required SyncScope scope,
@@ -119,13 +126,33 @@ class SyncEngine {
     required String entityId,
     required String action,
     required SyncJson payload,
+    MovementAttachmentInput? attachment,
   }) => store.enqueue(
     scopeHash: scope.hash,
     operationId: operationId,
     entityId: entityId,
     action: action,
     payload: payload,
+    attachment: attachment,
   );
+
+  Future<bool> editPending({
+    required SyncScope scope,
+    required String operationId,
+    required SyncJson payload,
+    MovementAttachmentInput? attachment,
+  }) => store.editPending(
+    scopeHash: scope.hash,
+    operationId: operationId,
+    payload: payload,
+    attachment: attachment,
+  );
+
+  Future<void> retryAttachment(SyncScope scope, String operationId) =>
+      store.retryAttachment(scope.hash, operationId);
+
+  Future<Uint8List?> attachmentBytes(SyncScope scope, String operationId) =>
+      store.attachmentBytes(scope.hash, operationId);
 
   Future<SyncRunResult> synchronize({
     required String accessToken,
@@ -157,6 +184,7 @@ class SyncEngine {
     final installationId = await deviceIdentity.getOrCreate();
     await api.registerDevice(accessToken, installationId);
     await _pushPending(accessToken, scope);
+    await _uploadPendingAttachments(accessToken, scope);
 
     final checkpoint = await store.checkpoint(scope.hash);
     String? cursor = checkpoint?.cursor;
@@ -290,6 +318,57 @@ class SyncEngine {
         );
       }
       rethrow;
+    }
+  }
+
+  Future<void> _uploadPendingAttachments(
+    String accessToken,
+    SyncScope scope,
+  ) async {
+    final rows = await store.pending(scope.hash, includeSynced: true);
+    for (final operation in rows) {
+      final attachment = operation.attachment;
+      if (operation.status != OutboxStatus.synced ||
+          attachment == null ||
+          attachment.uploaded ||
+          attachment.errorCode != null) {
+        continue;
+      }
+      final bytes = await store.attachmentBytes(
+        scope.hash,
+        operation.operationId,
+      );
+      if (bytes == null) {
+        await store.markAttachmentError(
+          scope.hash,
+          operation.operationId,
+          'ATTACHMENT_CONTENT_MISSING',
+        );
+        continue;
+      }
+      try {
+        final result = await api.uploadMovementAttachment(
+          accessToken: accessToken,
+          movementId: operation.entityId,
+          attachmentId: attachment.id,
+          mime: attachment.mime,
+          bytes: bytes,
+        );
+        if (result['id'] != attachment.id ||
+            result['checksum'] != attachment.checksum ||
+            result['size'] != attachment.size) {
+          throw const FormatException(
+            'La API devolvió metadatos de comprobante distintos.',
+          );
+        }
+        await store.markAttachmentUploaded(scope.hash, operation.operationId);
+      } catch (_) {
+        await store.markAttachmentError(
+          scope.hash,
+          operation.operationId,
+          'ATTACHMENT_UPLOAD_FAILED',
+        );
+      }
     }
   }
 }

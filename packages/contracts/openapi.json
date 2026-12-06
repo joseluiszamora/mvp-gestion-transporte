@@ -4831,6 +4831,11 @@
           },
           "snapshot": {
             "type": "object",
+            "required": [
+              "catalogs",
+              "vehicles",
+              "financialMovements"
+            ],
             "properties": {
               "catalogs": {
                 "type": "object",
@@ -4845,6 +4850,12 @@
                 "type": "array",
                 "items": {
                   "type": "object"
+                }
+              },
+              "financialMovements": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Movement"
                 }
               }
             },
@@ -4861,7 +4872,18 @@
               ],
               "properties": {
                 "entityType": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "vehicles",
+                    "financial-categories",
+                    "payment-methods",
+                    "units",
+                    "fuel-types",
+                    "vehicle-types",
+                    "document-types",
+                    "suppliers",
+                    "financial-movements"
+                  ]
                 },
                 "entityId": {
                   "type": "string",

@@ -65,9 +65,21 @@ class EncryptedPayloadCodec {
     String entityType,
     String entityId,
     SyncJson value,
+  ) => encryptBytes(
+    scopeHash,
+    entityType,
+    entityId,
+    Uint8List.fromList(utf8.encode(jsonEncode(value))),
+  );
+
+  Future<Uint8List> encryptBytes(
+    String scopeHash,
+    String entityType,
+    String entityId,
+    List<int> value,
   ) async {
     final secretBox = await _cipher.encrypt(
-      utf8.encode(jsonEncode(value)),
+      value,
       secretKey: await _key(scopeHash),
       aad: _aad(scopeHash, entityType, entityId),
     );
@@ -89,7 +101,7 @@ class EncryptedPayloadCodec {
     return bytes;
   }
 
-  Future<SyncJson> decryptJson(
+  Future<Uint8List> decryptBytes(
     String scopeHash,
     String entityType,
     String entityId,
@@ -115,7 +127,18 @@ class EncryptedPayloadCodec {
       secretKey: await _key(scopeHash),
       aad: _aad(scopeHash, entityType, entityId),
     );
-    final decoded = jsonDecode(utf8.decode(cleartext));
+    return Uint8List.fromList(cleartext);
+  }
+
+  Future<SyncJson> decryptJson(
+    String scopeHash,
+    String entityType,
+    String entityId,
+    List<int> bytes,
+  ) async {
+    final decoded = jsonDecode(
+      utf8.decode(await decryptBytes(scopeHash, entityType, entityId, bytes)),
+    );
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException(
         'El registro local no contiene un objeto JSON.',
@@ -160,6 +183,44 @@ class OutboxConflict implements Exception {
   const OutboxConflict();
 }
 
+class MovementAttachmentInput {
+  const MovementAttachmentInput({
+    required this.id,
+    required this.name,
+    required this.mime,
+    required this.size,
+    required this.checksum,
+    required this.bytes,
+  });
+
+  final String id;
+  final String name;
+  final String mime;
+  final int size;
+  final String checksum;
+  final Uint8List bytes;
+}
+
+class MovementAttachmentInfo {
+  const MovementAttachmentInfo({
+    required this.id,
+    required this.name,
+    required this.mime,
+    required this.size,
+    required this.checksum,
+    required this.uploaded,
+    this.errorCode,
+  });
+
+  final String id;
+  final String name;
+  final String mime;
+  final int size;
+  final String checksum;
+  final bool uploaded;
+  final String? errorCode;
+}
+
 class PendingSyncOperation {
   const PendingSyncOperation({
     required this.operationId,
@@ -168,6 +229,7 @@ class PendingSyncOperation {
     required this.payload,
     required this.status,
     required this.attempts,
+    this.attachment,
     this.lastErrorCode,
     this.nextAttemptAt,
   });
@@ -178,6 +240,7 @@ class PendingSyncOperation {
   final SyncJson payload;
   final OutboxStatus status;
   final int attempts;
+  final MovementAttachmentInfo? attachment;
   final String? lastErrorCode;
   final DateTime? nextAttemptAt;
 }
@@ -240,9 +303,12 @@ class SyncStore {
       }
       final catalogs = snapshot['catalogs'];
       final vehicles = snapshot['vehicles'];
-      if (catalogs is! Map<String, dynamic> || vehicles is! List) {
+      final movements = snapshot['financialMovements'];
+      if (catalogs is! Map<String, dynamic> ||
+          vehicles is! List ||
+          movements is! List) {
         throw const FormatException(
-          'La copia local de vehículos y catálogos está incompleta.',
+          'La copia local de movimientos, vehículos y catálogos está incompleta.',
         );
       }
       for (final entry in catalogs.entries) {
@@ -260,6 +326,12 @@ class SyncStore {
         _validateRecord(value, 'vehicles');
         upserts.add(await _prepare(scopeHash, 'vehicles', value as SyncJson));
       }
+      for (final value in movements) {
+        _validateRecord(value, 'financial-movements');
+        upserts.add(
+          await _prepare(scopeHash, 'financial-movements', value as SyncJson),
+        );
+      }
     } else {
       final changes = response['changes'];
       if (changes is! List) {
@@ -276,7 +348,9 @@ class SyncStore {
         final type = value['entityType'];
         final id = value['entityId'];
         final operation = value['operation'];
-        if ((type != 'vehicles' && !_catalogTypes.contains(type)) ||
+        if ((type != 'vehicles' &&
+                type != 'financial-movements' &&
+                !_catalogTypes.contains(type)) ||
             id is! String ||
             operation is! String) {
           throw const FormatException(
@@ -416,7 +490,9 @@ class SyncStore {
     required String entityId,
     required String action,
     required SyncJson payload,
+    MovementAttachmentInput? attachment,
   }) async {
+    _validateAttachment(attachment);
     final canonical = _canonical(payload);
     final payloadHash = base64UrlEncode(
       (await Sha256().hash(utf8.encode(canonical))).bytes,
@@ -427,6 +503,27 @@ class SyncStore {
       operationId,
       payload,
     );
+    final encryptedAttachmentMetadata = attachment == null
+        ? null
+        : await codec.encryptJson(
+            scopeHash,
+            'movement-attachment-metadata',
+            attachment.id,
+            {
+              'name': attachment.name,
+              'mime': attachment.mime,
+              'size': attachment.size,
+              'checksum': attachment.checksum,
+            },
+          );
+    final encryptedAttachmentContent = attachment == null
+        ? null
+        : await codec.encryptBytes(
+            scopeHash,
+            'movement-attachment-content',
+            attachment.id,
+            attachment.bytes,
+          );
     return database.transaction(() async {
       final key = database.pendingOperations;
       final existing =
@@ -439,8 +536,23 @@ class SyncStore {
       if (existing != null) {
         if (existing.payloadHash != payloadHash ||
             existing.entityId != entityId ||
-            existing.action != action) {
+            existing.action != action ||
+            existing.attachmentId != attachment?.id) {
           throw const OutboxConflict();
+        }
+        if (attachment != null &&
+            existing.encryptedAttachmentMetadata != null) {
+          final saved = await codec.decryptJson(
+            scopeHash,
+            'movement-attachment-metadata',
+            attachment.id,
+            existing.encryptedAttachmentMetadata!,
+          );
+          if (saved['checksum'] != attachment.checksum ||
+              saved['size'] != attachment.size ||
+              saved['mime'] != attachment.mime) {
+            throw const OutboxConflict();
+          }
         }
         return false;
       }
@@ -455,19 +567,27 @@ class SyncStore {
               payloadHash: payloadHash,
               encryptedPayload: encrypted,
               status: OutboxStatus.pending.name,
+              attachmentId: Value(attachment?.id),
+              encryptedAttachmentMetadata: Value(encryptedAttachmentMetadata),
+              encryptedAttachmentContent: Value(encryptedAttachmentContent),
+              attachmentUploaded: const Value(false),
             ),
           );
       return true;
     });
   }
 
-  Future<List<PendingSyncOperation>> pending(String scopeHash) async {
+  Future<List<PendingSyncOperation>> pending(
+    String scopeHash, {
+    bool includeSynced = false,
+  }) async {
     final rows =
         await (database.select(database.pendingOperations)
               ..where(
-                (row) =>
-                    row.scopeHash.equals(scopeHash) &
-                    row.status.isNotValue(OutboxStatus.synced.name),
+                (row) => includeSynced
+                    ? row.scopeHash.equals(scopeHash)
+                    : row.scopeHash.equals(scopeHash) &
+                          row.status.isNotValue(OutboxStatus.synced.name),
               )
               ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
             .get();
@@ -479,6 +599,26 @@ class SyncStore {
         row.operationId,
         row.encryptedPayload,
       );
+      final attachmentMetadata =
+          row.attachmentId != null && row.encryptedAttachmentMetadata != null
+          ? await codec.decryptJson(
+              scopeHash,
+              'movement-attachment-metadata',
+              row.attachmentId!,
+              row.encryptedAttachmentMetadata!,
+            )
+          : null;
+      final attachment = attachmentMetadata == null
+          ? null
+          : MovementAttachmentInfo(
+              id: row.attachmentId!,
+              name: attachmentMetadata['name'] as String,
+              mime: attachmentMetadata['mime'] as String,
+              size: attachmentMetadata['size'] as int,
+              checksum: attachmentMetadata['checksum'] as String,
+              uploaded: row.attachmentUploaded,
+              errorCode: row.attachmentErrorCode,
+            );
       result.add(
         PendingSyncOperation(
           operationId: row.operationId,
@@ -487,12 +627,171 @@ class SyncStore {
           payload: payload,
           status: OutboxStatus.values.byName(row.status),
           attempts: row.attempts,
+          attachment: attachment,
           lastErrorCode: row.lastErrorCode,
           nextAttemptAt: row.nextAttemptAt,
         ),
       );
     }
     return result;
+  }
+
+  Future<bool> editPending({
+    required String scopeHash,
+    required String operationId,
+    required SyncJson payload,
+    MovementAttachmentInput? attachment,
+  }) async {
+    _validateAttachment(attachment);
+    final canonical = _canonical(payload);
+    final payloadHash = base64UrlEncode(
+      (await Sha256().hash(utf8.encode(canonical))).bytes,
+    );
+    final encrypted = await codec.encryptJson(
+      scopeHash,
+      'outbox',
+      operationId,
+      payload,
+    );
+    final encryptedAttachmentMetadata = attachment == null
+        ? null
+        : await codec.encryptJson(
+            scopeHash,
+            'movement-attachment-metadata',
+            attachment.id,
+            {
+              'name': attachment.name,
+              'mime': attachment.mime,
+              'size': attachment.size,
+              'checksum': attachment.checksum,
+            },
+          );
+    final encryptedAttachmentContent = attachment == null
+        ? null
+        : await codec.encryptBytes(
+            scopeHash,
+            'movement-attachment-content',
+            attachment.id,
+            attachment.bytes,
+          );
+    return database.transaction(() async {
+      final table = database.pendingOperations;
+      final existing =
+          await (database.select(table)..where(
+                (row) =>
+                    row.scopeHash.equals(scopeHash) &
+                    row.operationId.equals(operationId),
+              ))
+              .getSingleOrNull();
+      if (existing == null ||
+          existing.status != OutboxStatus.pending.name ||
+          existing.attempts != 0) {
+        return false;
+      }
+      await (database.update(table)..where(
+            (row) =>
+                row.scopeHash.equals(scopeHash) &
+                row.operationId.equals(operationId),
+          ))
+          .write(
+            PendingOperationsCompanion(
+              payloadHash: Value(payloadHash),
+              encryptedPayload: Value(encrypted),
+              attachmentId: Value(attachment?.id),
+              encryptedAttachmentMetadata: Value(encryptedAttachmentMetadata),
+              encryptedAttachmentContent: Value(encryptedAttachmentContent),
+              attachmentUploaded: const Value(false),
+              attachmentErrorCode: const Value(null),
+              updatedAt: Value(DateTime.now().toUtc()),
+              lastErrorCode: const Value(null),
+            ),
+          );
+      return true;
+    });
+  }
+
+  Future<Uint8List?> attachmentBytes(
+    String scopeHash,
+    String operationId,
+  ) async {
+    final row =
+        await (database.select(database.pendingOperations)..where(
+              (item) =>
+                  item.scopeHash.equals(scopeHash) &
+                  item.operationId.equals(operationId),
+            ))
+            .getSingleOrNull();
+    if (row?.attachmentId == null || row?.encryptedAttachmentContent == null) {
+      return null;
+    }
+    return codec.decryptBytes(
+      scopeHash,
+      'movement-attachment-content',
+      row!.attachmentId!,
+      row.encryptedAttachmentContent!,
+    );
+  }
+
+  Future<void> markAttachmentUploaded(
+    String scopeHash,
+    String operationId,
+  ) async {
+    await (database.update(database.pendingOperations)..where(
+          (row) =>
+              row.scopeHash.equals(scopeHash) &
+              row.operationId.equals(operationId),
+        ))
+        .write(
+          const PendingOperationsCompanion(
+            attachmentUploaded: Value(true),
+            encryptedAttachmentContent: Value(null),
+            attachmentErrorCode: Value(null),
+          ),
+        );
+  }
+
+  Future<void> markAttachmentError(
+    String scopeHash,
+    String operationId,
+    String errorCode,
+  ) async {
+    await (database.update(database.pendingOperations)..where(
+          (row) =>
+              row.scopeHash.equals(scopeHash) &
+              row.operationId.equals(operationId),
+        ))
+        .write(
+          PendingOperationsCompanion(attachmentErrorCode: Value(errorCode)),
+        );
+  }
+
+  Future<void> retryAttachment(String scopeHash, String operationId) async {
+    await (database.update(database.pendingOperations)..where(
+          (row) =>
+              row.scopeHash.equals(scopeHash) &
+              row.operationId.equals(operationId),
+        ))
+        .write(
+          const PendingOperationsCompanion(attachmentErrorCode: Value(null)),
+        );
+  }
+
+  void _validateAttachment(MovementAttachmentInput? attachment) {
+    if (attachment == null) return;
+    if (attachment.size < 1 ||
+        attachment.size > 10 * 1024 * 1024 ||
+        attachment.bytes.length != attachment.size ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(attachment.checksum) ||
+        !const {
+          'application/pdf',
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+        }.contains(attachment.mime)) {
+      throw const FormatException(
+        'El comprobante no cumple los límites permitidos.',
+      );
+    }
   }
 
   Future<void> markSending(String scopeHash, String operationId) async =>

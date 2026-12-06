@@ -74,6 +74,8 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: VehicleScreen(cubit: cubit)));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('1234ABC · Toyota Hilux'));
+    await tester.pumpAndSettle();
 
     expect(
       find.text('Sin conexión. Se muestra la última copia guardada.'),

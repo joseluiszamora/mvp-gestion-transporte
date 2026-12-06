@@ -122,6 +122,7 @@ class _FakeAuthApi extends AuthApi {
           'status': 'ACTIVE',
         },
       ],
+      'financialMovements': <SyncJson>[],
     },
     'changes': <SyncJson>[],
     'cursor': 'cursor-v1',

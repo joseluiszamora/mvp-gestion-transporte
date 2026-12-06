@@ -843,6 +843,64 @@ class $PendingOperationsTable extends PendingOperations
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _attachmentIdMeta = const VerificationMeta(
+    'attachmentId',
+  );
+  @override
+  late final GeneratedColumn<String> attachmentId = GeneratedColumn<String>(
+    'attachment_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _encryptedAttachmentMetadataMeta =
+      const VerificationMeta('encryptedAttachmentMetadata');
+  @override
+  late final GeneratedColumn<Uint8List> encryptedAttachmentMetadata =
+      GeneratedColumn<Uint8List>(
+        'encrypted_attachment_metadata',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _encryptedAttachmentContentMeta =
+      const VerificationMeta('encryptedAttachmentContent');
+  @override
+  late final GeneratedColumn<Uint8List> encryptedAttachmentContent =
+      GeneratedColumn<Uint8List>(
+        'encrypted_attachment_content',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _attachmentUploadedMeta =
+      const VerificationMeta('attachmentUploaded');
+  @override
+  late final GeneratedColumn<bool> attachmentUploaded = GeneratedColumn<bool>(
+    'attachment_uploaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("attachment_uploaded" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _attachmentErrorCodeMeta =
+      const VerificationMeta('attachmentErrorCode');
+  @override
+  late final GeneratedColumn<String> attachmentErrorCode =
+      GeneratedColumn<String>(
+        'attachment_error_code',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -880,6 +938,11 @@ class $PendingOperationsTable extends PendingOperations
     attempts,
     lastErrorCode,
     nextAttemptAt,
+    attachmentId,
+    encryptedAttachmentMetadata,
+    encryptedAttachmentContent,
+    attachmentUploaded,
+    attachmentErrorCode,
     createdAt,
     updatedAt,
   ];
@@ -993,6 +1056,51 @@ class $PendingOperationsTable extends PendingOperations
         ),
       );
     }
+    if (data.containsKey('attachment_id')) {
+      context.handle(
+        _attachmentIdMeta,
+        attachmentId.isAcceptableOrUnknown(
+          data['attachment_id']!,
+          _attachmentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('encrypted_attachment_metadata')) {
+      context.handle(
+        _encryptedAttachmentMetadataMeta,
+        encryptedAttachmentMetadata.isAcceptableOrUnknown(
+          data['encrypted_attachment_metadata']!,
+          _encryptedAttachmentMetadataMeta,
+        ),
+      );
+    }
+    if (data.containsKey('encrypted_attachment_content')) {
+      context.handle(
+        _encryptedAttachmentContentMeta,
+        encryptedAttachmentContent.isAcceptableOrUnknown(
+          data['encrypted_attachment_content']!,
+          _encryptedAttachmentContentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('attachment_uploaded')) {
+      context.handle(
+        _attachmentUploadedMeta,
+        attachmentUploaded.isAcceptableOrUnknown(
+          data['attachment_uploaded']!,
+          _attachmentUploadedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('attachment_error_code')) {
+      context.handle(
+        _attachmentErrorCodeMeta,
+        attachmentErrorCode.isAcceptableOrUnknown(
+          data['attachment_error_code']!,
+          _attachmentErrorCodeMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1058,6 +1166,26 @@ class $PendingOperationsTable extends PendingOperations
         DriftSqlType.dateTime,
         data['${effectivePrefix}next_attempt_at'],
       ),
+      attachmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attachment_id'],
+      ),
+      encryptedAttachmentMetadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}encrypted_attachment_metadata'],
+      ),
+      encryptedAttachmentContent: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}encrypted_attachment_content'],
+      ),
+      attachmentUploaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}attachment_uploaded'],
+      )!,
+      attachmentErrorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attachment_error_code'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1088,6 +1216,11 @@ class PendingOperation extends DataClass
   final int attempts;
   final String? lastErrorCode;
   final DateTime? nextAttemptAt;
+  final String? attachmentId;
+  final Uint8List? encryptedAttachmentMetadata;
+  final Uint8List? encryptedAttachmentContent;
+  final bool attachmentUploaded;
+  final String? attachmentErrorCode;
   final DateTime createdAt;
   final DateTime updatedAt;
   const PendingOperation({
@@ -1102,6 +1235,11 @@ class PendingOperation extends DataClass
     required this.attempts,
     this.lastErrorCode,
     this.nextAttemptAt,
+    this.attachmentId,
+    this.encryptedAttachmentMetadata,
+    this.encryptedAttachmentContent,
+    required this.attachmentUploaded,
+    this.attachmentErrorCode,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -1124,6 +1262,23 @@ class PendingOperation extends DataClass
     }
     if (!nullToAbsent || nextAttemptAt != null) {
       map['next_attempt_at'] = Variable<DateTime>(nextAttemptAt);
+    }
+    if (!nullToAbsent || attachmentId != null) {
+      map['attachment_id'] = Variable<String>(attachmentId);
+    }
+    if (!nullToAbsent || encryptedAttachmentMetadata != null) {
+      map['encrypted_attachment_metadata'] = Variable<Uint8List>(
+        encryptedAttachmentMetadata,
+      );
+    }
+    if (!nullToAbsent || encryptedAttachmentContent != null) {
+      map['encrypted_attachment_content'] = Variable<Uint8List>(
+        encryptedAttachmentContent,
+      );
+    }
+    map['attachment_uploaded'] = Variable<bool>(attachmentUploaded);
+    if (!nullToAbsent || attachmentErrorCode != null) {
+      map['attachment_error_code'] = Variable<String>(attachmentErrorCode);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -1149,6 +1304,21 @@ class PendingOperation extends DataClass
       nextAttemptAt: nextAttemptAt == null && nullToAbsent
           ? const Value.absent()
           : Value(nextAttemptAt),
+      attachmentId: attachmentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentId),
+      encryptedAttachmentMetadata:
+          encryptedAttachmentMetadata == null && nullToAbsent
+          ? const Value.absent()
+          : Value(encryptedAttachmentMetadata),
+      encryptedAttachmentContent:
+          encryptedAttachmentContent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(encryptedAttachmentContent),
+      attachmentUploaded: Value(attachmentUploaded),
+      attachmentErrorCode: attachmentErrorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentErrorCode),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -1173,6 +1343,17 @@ class PendingOperation extends DataClass
       attempts: serializer.fromJson<int>(json['attempts']),
       lastErrorCode: serializer.fromJson<String?>(json['lastErrorCode']),
       nextAttemptAt: serializer.fromJson<DateTime?>(json['nextAttemptAt']),
+      attachmentId: serializer.fromJson<String?>(json['attachmentId']),
+      encryptedAttachmentMetadata: serializer.fromJson<Uint8List?>(
+        json['encryptedAttachmentMetadata'],
+      ),
+      encryptedAttachmentContent: serializer.fromJson<Uint8List?>(
+        json['encryptedAttachmentContent'],
+      ),
+      attachmentUploaded: serializer.fromJson<bool>(json['attachmentUploaded']),
+      attachmentErrorCode: serializer.fromJson<String?>(
+        json['attachmentErrorCode'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1192,6 +1373,15 @@ class PendingOperation extends DataClass
       'attempts': serializer.toJson<int>(attempts),
       'lastErrorCode': serializer.toJson<String?>(lastErrorCode),
       'nextAttemptAt': serializer.toJson<DateTime?>(nextAttemptAt),
+      'attachmentId': serializer.toJson<String?>(attachmentId),
+      'encryptedAttachmentMetadata': serializer.toJson<Uint8List?>(
+        encryptedAttachmentMetadata,
+      ),
+      'encryptedAttachmentContent': serializer.toJson<Uint8List?>(
+        encryptedAttachmentContent,
+      ),
+      'attachmentUploaded': serializer.toJson<bool>(attachmentUploaded),
+      'attachmentErrorCode': serializer.toJson<String?>(attachmentErrorCode),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1209,6 +1399,11 @@ class PendingOperation extends DataClass
     int? attempts,
     Value<String?> lastErrorCode = const Value.absent(),
     Value<DateTime?> nextAttemptAt = const Value.absent(),
+    Value<String?> attachmentId = const Value.absent(),
+    Value<Uint8List?> encryptedAttachmentMetadata = const Value.absent(),
+    Value<Uint8List?> encryptedAttachmentContent = const Value.absent(),
+    bool? attachmentUploaded,
+    Value<String?> attachmentErrorCode = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => PendingOperation(
@@ -1229,6 +1424,17 @@ class PendingOperation extends DataClass
     nextAttemptAt: nextAttemptAt.present
         ? nextAttemptAt.value
         : this.nextAttemptAt,
+    attachmentId: attachmentId.present ? attachmentId.value : this.attachmentId,
+    encryptedAttachmentMetadata: encryptedAttachmentMetadata.present
+        ? encryptedAttachmentMetadata.value
+        : this.encryptedAttachmentMetadata,
+    encryptedAttachmentContent: encryptedAttachmentContent.present
+        ? encryptedAttachmentContent.value
+        : this.encryptedAttachmentContent,
+    attachmentUploaded: attachmentUploaded ?? this.attachmentUploaded,
+    attachmentErrorCode: attachmentErrorCode.present
+        ? attachmentErrorCode.value
+        : this.attachmentErrorCode,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -1257,6 +1463,21 @@ class PendingOperation extends DataClass
       nextAttemptAt: data.nextAttemptAt.present
           ? data.nextAttemptAt.value
           : this.nextAttemptAt,
+      attachmentId: data.attachmentId.present
+          ? data.attachmentId.value
+          : this.attachmentId,
+      encryptedAttachmentMetadata: data.encryptedAttachmentMetadata.present
+          ? data.encryptedAttachmentMetadata.value
+          : this.encryptedAttachmentMetadata,
+      encryptedAttachmentContent: data.encryptedAttachmentContent.present
+          ? data.encryptedAttachmentContent.value
+          : this.encryptedAttachmentContent,
+      attachmentUploaded: data.attachmentUploaded.present
+          ? data.attachmentUploaded.value
+          : this.attachmentUploaded,
+      attachmentErrorCode: data.attachmentErrorCode.present
+          ? data.attachmentErrorCode.value
+          : this.attachmentErrorCode,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1276,6 +1497,11 @@ class PendingOperation extends DataClass
           ..write('attempts: $attempts, ')
           ..write('lastErrorCode: $lastErrorCode, ')
           ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('attachmentId: $attachmentId, ')
+          ..write('encryptedAttachmentMetadata: $encryptedAttachmentMetadata, ')
+          ..write('encryptedAttachmentContent: $encryptedAttachmentContent, ')
+          ..write('attachmentUploaded: $attachmentUploaded, ')
+          ..write('attachmentErrorCode: $attachmentErrorCode, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1295,6 +1521,11 @@ class PendingOperation extends DataClass
     attempts,
     lastErrorCode,
     nextAttemptAt,
+    attachmentId,
+    $driftBlobEquality.hash(encryptedAttachmentMetadata),
+    $driftBlobEquality.hash(encryptedAttachmentContent),
+    attachmentUploaded,
+    attachmentErrorCode,
     createdAt,
     updatedAt,
   );
@@ -1319,6 +1550,17 @@ class PendingOperation extends DataClass
           other.attempts == this.attempts &&
           other.lastErrorCode == this.lastErrorCode &&
           other.nextAttemptAt == this.nextAttemptAt &&
+          other.attachmentId == this.attachmentId &&
+          $driftBlobEquality.equals(
+            other.encryptedAttachmentMetadata,
+            this.encryptedAttachmentMetadata,
+          ) &&
+          $driftBlobEquality.equals(
+            other.encryptedAttachmentContent,
+            this.encryptedAttachmentContent,
+          ) &&
+          other.attachmentUploaded == this.attachmentUploaded &&
+          other.attachmentErrorCode == this.attachmentErrorCode &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1335,6 +1577,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
   final Value<int> attempts;
   final Value<String?> lastErrorCode;
   final Value<DateTime?> nextAttemptAt;
+  final Value<String?> attachmentId;
+  final Value<Uint8List?> encryptedAttachmentMetadata;
+  final Value<Uint8List?> encryptedAttachmentContent;
+  final Value<bool> attachmentUploaded;
+  final Value<String?> attachmentErrorCode;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -1350,6 +1597,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
     this.attempts = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
     this.nextAttemptAt = const Value.absent(),
+    this.attachmentId = const Value.absent(),
+    this.encryptedAttachmentMetadata = const Value.absent(),
+    this.encryptedAttachmentContent = const Value.absent(),
+    this.attachmentUploaded = const Value.absent(),
+    this.attachmentErrorCode = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1366,6 +1618,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
     this.attempts = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
     this.nextAttemptAt = const Value.absent(),
+    this.attachmentId = const Value.absent(),
+    this.encryptedAttachmentMetadata = const Value.absent(),
+    this.encryptedAttachmentContent = const Value.absent(),
+    this.attachmentUploaded = const Value.absent(),
+    this.attachmentErrorCode = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1388,6 +1645,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
     Expression<int>? attempts,
     Expression<String>? lastErrorCode,
     Expression<DateTime>? nextAttemptAt,
+    Expression<String>? attachmentId,
+    Expression<Uint8List>? encryptedAttachmentMetadata,
+    Expression<Uint8List>? encryptedAttachmentContent,
+    Expression<bool>? attachmentUploaded,
+    Expression<String>? attachmentErrorCode,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -1404,6 +1666,14 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
       if (attempts != null) 'attempts': attempts,
       if (lastErrorCode != null) 'last_error_code': lastErrorCode,
       if (nextAttemptAt != null) 'next_attempt_at': nextAttemptAt,
+      if (attachmentId != null) 'attachment_id': attachmentId,
+      if (encryptedAttachmentMetadata != null)
+        'encrypted_attachment_metadata': encryptedAttachmentMetadata,
+      if (encryptedAttachmentContent != null)
+        'encrypted_attachment_content': encryptedAttachmentContent,
+      if (attachmentUploaded != null) 'attachment_uploaded': attachmentUploaded,
+      if (attachmentErrorCode != null)
+        'attachment_error_code': attachmentErrorCode,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1422,6 +1692,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
     Value<int>? attempts,
     Value<String?>? lastErrorCode,
     Value<DateTime?>? nextAttemptAt,
+    Value<String?>? attachmentId,
+    Value<Uint8List?>? encryptedAttachmentMetadata,
+    Value<Uint8List?>? encryptedAttachmentContent,
+    Value<bool>? attachmentUploaded,
+    Value<String?>? attachmentErrorCode,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -1438,6 +1713,13 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
       attempts: attempts ?? this.attempts,
       lastErrorCode: lastErrorCode ?? this.lastErrorCode,
       nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
+      attachmentId: attachmentId ?? this.attachmentId,
+      encryptedAttachmentMetadata:
+          encryptedAttachmentMetadata ?? this.encryptedAttachmentMetadata,
+      encryptedAttachmentContent:
+          encryptedAttachmentContent ?? this.encryptedAttachmentContent,
+      attachmentUploaded: attachmentUploaded ?? this.attachmentUploaded,
+      attachmentErrorCode: attachmentErrorCode ?? this.attachmentErrorCode,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1480,6 +1762,27 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
     if (nextAttemptAt.present) {
       map['next_attempt_at'] = Variable<DateTime>(nextAttemptAt.value);
     }
+    if (attachmentId.present) {
+      map['attachment_id'] = Variable<String>(attachmentId.value);
+    }
+    if (encryptedAttachmentMetadata.present) {
+      map['encrypted_attachment_metadata'] = Variable<Uint8List>(
+        encryptedAttachmentMetadata.value,
+      );
+    }
+    if (encryptedAttachmentContent.present) {
+      map['encrypted_attachment_content'] = Variable<Uint8List>(
+        encryptedAttachmentContent.value,
+      );
+    }
+    if (attachmentUploaded.present) {
+      map['attachment_uploaded'] = Variable<bool>(attachmentUploaded.value);
+    }
+    if (attachmentErrorCode.present) {
+      map['attachment_error_code'] = Variable<String>(
+        attachmentErrorCode.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1506,6 +1809,11 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperation> {
           ..write('attempts: $attempts, ')
           ..write('lastErrorCode: $lastErrorCode, ')
           ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('attachmentId: $attachmentId, ')
+          ..write('encryptedAttachmentMetadata: $encryptedAttachmentMetadata, ')
+          ..write('encryptedAttachmentContent: $encryptedAttachmentContent, ')
+          ..write('attachmentUploaded: $attachmentUploaded, ')
+          ..write('attachmentErrorCode: $attachmentErrorCode, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -1962,6 +2270,11 @@ typedef $$PendingOperationsTableCreateCompanionBuilder =
       Value<int> attempts,
       Value<String?> lastErrorCode,
       Value<DateTime?> nextAttemptAt,
+      Value<String?> attachmentId,
+      Value<Uint8List?> encryptedAttachmentMetadata,
+      Value<Uint8List?> encryptedAttachmentContent,
+      Value<bool> attachmentUploaded,
+      Value<String?> attachmentErrorCode,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -1979,6 +2292,11 @@ typedef $$PendingOperationsTableUpdateCompanionBuilder =
       Value<int> attempts,
       Value<String?> lastErrorCode,
       Value<DateTime?> nextAttemptAt,
+      Value<String?> attachmentId,
+      Value<Uint8List?> encryptedAttachmentMetadata,
+      Value<Uint8List?> encryptedAttachmentContent,
+      Value<bool> attachmentUploaded,
+      Value<String?> attachmentErrorCode,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -2045,6 +2363,32 @@ class $$PendingOperationsTableFilterComposer
 
   ColumnFilters<DateTime> get nextAttemptAt => $composableBuilder(
     column: $table.nextAttemptAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attachmentId => $composableBuilder(
+    column: $table.attachmentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get encryptedAttachmentMetadata =>
+      $composableBuilder(
+        column: $table.encryptedAttachmentMetadata,
+        builder: (column) => ColumnFilters(column),
+      );
+
+  ColumnFilters<Uint8List> get encryptedAttachmentContent => $composableBuilder(
+    column: $table.encryptedAttachmentContent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get attachmentUploaded => $composableBuilder(
+    column: $table.attachmentUploaded,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attachmentErrorCode => $composableBuilder(
+    column: $table.attachmentErrorCode,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2123,6 +2467,33 @@ class $$PendingOperationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get attachmentId => $composableBuilder(
+    column: $table.attachmentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get encryptedAttachmentMetadata =>
+      $composableBuilder(
+        column: $table.encryptedAttachmentMetadata,
+        builder: (column) => ColumnOrderings(column),
+      );
+
+  ColumnOrderings<Uint8List> get encryptedAttachmentContent =>
+      $composableBuilder(
+        column: $table.encryptedAttachmentContent,
+        builder: (column) => ColumnOrderings(column),
+      );
+
+  ColumnOrderings<bool> get attachmentUploaded => $composableBuilder(
+    column: $table.attachmentUploaded,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get attachmentErrorCode => $composableBuilder(
+    column: $table.attachmentErrorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2188,6 +2559,33 @@ class $$PendingOperationsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get attachmentId => $composableBuilder(
+    column: $table.attachmentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get encryptedAttachmentMetadata =>
+      $composableBuilder(
+        column: $table.encryptedAttachmentMetadata,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<Uint8List> get encryptedAttachmentContent =>
+      $composableBuilder(
+        column: $table.encryptedAttachmentContent,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<bool> get attachmentUploaded => $composableBuilder(
+    column: $table.attachmentUploaded,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get attachmentErrorCode => $composableBuilder(
+    column: $table.attachmentErrorCode,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -2246,6 +2644,13 @@ class $$PendingOperationsTableTableManager
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
                 Value<DateTime?> nextAttemptAt = const Value.absent(),
+                Value<String?> attachmentId = const Value.absent(),
+                Value<Uint8List?> encryptedAttachmentMetadata =
+                    const Value.absent(),
+                Value<Uint8List?> encryptedAttachmentContent =
+                    const Value.absent(),
+                Value<bool> attachmentUploaded = const Value.absent(),
+                Value<String?> attachmentErrorCode = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2261,6 +2666,11 @@ class $$PendingOperationsTableTableManager
                 attempts: attempts,
                 lastErrorCode: lastErrorCode,
                 nextAttemptAt: nextAttemptAt,
+                attachmentId: attachmentId,
+                encryptedAttachmentMetadata: encryptedAttachmentMetadata,
+                encryptedAttachmentContent: encryptedAttachmentContent,
+                attachmentUploaded: attachmentUploaded,
+                attachmentErrorCode: attachmentErrorCode,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -2278,6 +2688,13 @@ class $$PendingOperationsTableTableManager
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
                 Value<DateTime?> nextAttemptAt = const Value.absent(),
+                Value<String?> attachmentId = const Value.absent(),
+                Value<Uint8List?> encryptedAttachmentMetadata =
+                    const Value.absent(),
+                Value<Uint8List?> encryptedAttachmentContent =
+                    const Value.absent(),
+                Value<bool> attachmentUploaded = const Value.absent(),
+                Value<String?> attachmentErrorCode = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2293,6 +2710,11 @@ class $$PendingOperationsTableTableManager
                 attempts: attempts,
                 lastErrorCode: lastErrorCode,
                 nextAttemptAt: nextAttemptAt,
+                attachmentId: attachmentId,
+                encryptedAttachmentMetadata: encryptedAttachmentMetadata,
+                encryptedAttachmentContent: encryptedAttachmentContent,
+                attachmentUploaded: attachmentUploaded,
+                attachmentErrorCode: attachmentErrorCode,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

@@ -34,7 +34,7 @@ const movements = database ? createMovementService(database) : undefined;
 const sync = database && catalogs && vehicles && movements
   ? createSyncService(database, catalogs, vehicles, {
     CREATE_MOVEMENT: (tx, actor, operation, requestId) => movements.createFromSync(tx, actor, operation, requestId),
-  }, syncCursorSecret)
+  }, syncCursorSecret, movements)
   : undefined;
 
 const auth = database && catalogs && vehicles && movements ? {

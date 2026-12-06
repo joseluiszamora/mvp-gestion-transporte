@@ -5,10 +5,13 @@ import type { Actor } from '../auth/auth-service.js';
 import type { CatalogName } from '../catalogs/catalog-definition.js';
 import type { CatalogService } from '../catalogs/catalog-service.js';
 import { CatalogError } from '../catalogs/catalog-service.js';
+import type { MovementService } from '../movements/movement-service.js';
 import type { VehicleService } from '../vehicles/vehicle-service.js';
 
 const vehicleReadAll = 'vehicles.read_all';
 const vehicleReadAssigned = 'vehicles.read_assigned';
+const movementReadAll = 'movements.read_all';
+const movementReadOwn = 'movements.read_own';
 const pullLimit = 100;
 const maxSnapshotVehicles = 10_000;
 
@@ -67,6 +70,7 @@ export function createSyncService(
   vehicles: VehicleService,
   handlers: Partial<Record<SyncOperation['action'], SyncOperationHandler>> = {},
   cursorSecret: string | Buffer = randomBytes(32),
+  movements?: MovementService,
 ) {
   const secret = Buffer.isBuffer(cursorSecret) ? cursorSecret : Buffer.from(cursorSecret, 'utf8');
 
@@ -79,9 +83,11 @@ export function createSyncService(
   }
 
   async function visibleVehicleIds(actor: Actor, permissionCodes: string[]) {
-    if (!permissionCodes.includes(vehicleReadAll) && !permissionCodes.includes(vehicleReadAssigned)) return [];
+    const canReadAll = permissionCodes.includes(vehicleReadAll) || permissionCodes.includes(movementReadAll);
+    const canReadAssigned = permissionCodes.includes(vehicleReadAssigned) || permissionCodes.includes(movementReadOwn);
+    if (!canReadAll && !canReadAssigned) return [];
     const rows = await db.vehicle.findMany({
-      where: permissionCodes.includes(vehicleReadAll)
+      where: canReadAll
         ? { companyId: actor.companyId }
         : { companyId: actor.companyId, assignments: { some: { userId: actor.userId, revokedAt: null, membership: { active: true } } } },
       orderBy: { id: 'asc' },
@@ -137,12 +143,19 @@ export function createSyncService(
         cursor = page.length > 100 ? String(rows.at(-1)?.id) : undefined;
       } while (cursor);
     }
-    return { catalogs: catalogSnapshot.catalogs, vehicles: vehicleRows };
+    const financialMovements = movements &&
+      (permissionCodes.includes(movementReadAll) || permissionCodes.includes(movementReadOwn))
+      ? await movements.syncSnapshot(actor)
+      : [];
+    return { catalogs: catalogSnapshot.catalogs, vehicles: vehicleRows, financialMovements };
   }
 
   async function changePayload(actor: Actor, entityType: string, entityId: string) {
     if (entityType === 'vehicles') {
       try { return await vehicles.detail(actor, entityId); } catch (error) { if (notFound(error)) return null; throw error; }
+    }
+    if (entityType === 'financial-movements') {
+      return movements ? movements.syncDetail(actor, entityId) : null;
     }
     try {
       const row = await catalogs.get(actor, entityType as CatalogName, entityId, false);
@@ -199,6 +212,11 @@ export function createSyncService(
 
       const collapsed = new Map<string, SyncChange>();
       for (const row of rows) {
+        if (
+          row.entityType === 'financial-movements' &&
+          !scope.permissionCodes.includes(movementReadAll) &&
+          !scope.permissionCodes.includes(movementReadOwn)
+        ) continue;
         if (row.audienceUserId && scope.permissionCodes.includes(vehicleReadAll)) continue;
         const key = `${row.entityType}:${row.entityId}`;
         if (row.operation === 'DELETE') {

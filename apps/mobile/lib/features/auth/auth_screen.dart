@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../vehicles/vehicle_screen.dart';
+import '../movements/movement_screen.dart';
 import '../sync/sync_screen.dart';
 import 'auth_cubit.dart';
 
@@ -134,6 +135,25 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                               );
                             },
                       child: const Text('Consultar vehículos'),
+                    ),
+                  if (profile != null &&
+                      profile.permissions.any(
+                        (permission) =>
+                            permission == 'movements.read_all' ||
+                            permission == 'movements.read_own' ||
+                            permission == 'movements.create',
+                      ))
+                    OutlinedButton(
+                      onPressed: state.busy
+                          ? null
+                          : () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => MovementScreen(auth: cubit),
+                                ),
+                              );
+                            },
+                      child: const Text('Finanzas'),
                     ),
                   OutlinedButton(
                     onPressed: state.busy

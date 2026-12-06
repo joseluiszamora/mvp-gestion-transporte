@@ -1,5 +1,9 @@
 # Changelog
 
+## En desarrollo — TASK-011
+
+- Finanzas móvil offline sobre el outbox existente, con sincronización de movimientos y comprobantes diferidos después de confirmar el registro en el servidor.
+
 ## En desarrollo — TASK-010
 
 - Panel web de movimientos con filtros, detalle, alta, corrección versionada, anulación y comprobantes privados.

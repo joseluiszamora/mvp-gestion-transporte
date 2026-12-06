@@ -77,6 +77,15 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<List<Json>> cachedVehicles() async {
+    return cachedEntities('vehicles');
+  }
+
+  Future<List<Json>> cachedMovements() async =>
+      cachedEntities('financial-movements');
+
+  Future<List<Json>> cachedCatalog(String name) async => cachedEntities(name);
+
+  Future<List<Json>> cachedEntities(String entityType) async {
     final profile = state.profile;
     final engine = _syncEngine;
     if (profile == null || engine == null || state.syncing) return [];
@@ -88,7 +97,7 @@ class AuthCubit extends Cubit<AuthState> {
     if (state.phase != AuthPhase.online && state.phase != AuthPhase.offline) {
       return [];
     }
-    return engine.cachedVehicles(scope);
+    return engine.cachedEntities(scope, entityType);
   }
 
   Future<DateTime?> lastSyncAt() async {
@@ -110,6 +119,7 @@ class AuthCubit extends Cubit<AuthState> {
     required String entityId,
     required String action,
     required Json payload,
+    MovementAttachmentInput? attachment,
   }) async {
     final scope = await _scope(state.profile);
     final engine = _syncEngine;
@@ -125,7 +135,44 @@ class AuthCubit extends Cubit<AuthState> {
       entityId: entityId,
       action: action,
       payload: payload,
+      attachment: attachment,
     );
+  }
+
+  Future<bool> editOfflineOperation({
+    required String operationId,
+    required Json payload,
+    MovementAttachmentInput? attachment,
+  }) async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null || engine == null || state.profile == null) {
+      throw StateError('No hay una sesión local para editar esta operación.');
+    }
+    return engine.editPending(
+      scope: scope,
+      operationId: operationId,
+      payload: payload,
+      attachment: attachment,
+    );
+  }
+
+  Future<void> retryPendingAttachment(String operationId) async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null || engine == null) {
+      throw StateError(
+        'No hay una sesión local para reintentar el comprobante.',
+      );
+    }
+    await engine.retryAttachment(scope, operationId);
+  }
+
+  Future<List<int>?> pendingAttachmentBytes(String operationId) async {
+    final scope = await _scope(state.profile);
+    final engine = _syncEngine;
+    if (scope == null || engine == null) return null;
+    return engine.attachmentBytes(scope, operationId);
   }
 
   Future<void> syncNow() async {

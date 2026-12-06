@@ -240,6 +240,21 @@ async function audit(
   });
 }
 
+async function recordSyncChange(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  movementId: string,
+) {
+  await tx.syncChange.create({
+    data: {
+      companyId,
+      entityType: 'financial-movements',
+      entityId: movementId,
+      operation: 'UPSERT',
+    },
+  });
+}
+
 async function createInTransaction(
   tx: Prisma.TransactionClient,
   actor: Actor,
@@ -300,6 +315,7 @@ async function createInTransaction(
   });
   const result = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_CREATED', row.id, requestId, null, result);
+  await recordSyncChange(tx, actor.companyId, row.id);
   return { row: result, created: true };
 }
 
@@ -390,6 +406,7 @@ async function updateInTransaction(
   const before = movementJson(previous);
   const after = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_UPDATED', id, requestId, before, after, input.reason);
+  await recordSyncChange(tx, actor.companyId, id);
   return after;
 }
 
@@ -425,6 +442,7 @@ async function voidInTransaction(
   const before = movementJson(previous);
   const after = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_VOIDED', id, requestId, before, after, input.reason);
+  await recordSyncChange(tx, actor.companyId, id);
   return after;
 }
 
@@ -437,6 +455,31 @@ function handleWriteError(error: unknown): never {
 
 export function createMovementService(db: PrismaClient) {
   return {
+    async syncSnapshot(actor: Actor) {
+      const all = await canReadAll(db, actor);
+      if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) return [];
+      const rows = await db.financialMovement.findMany({
+        where: all ? { companyId: actor.companyId } : ownScope(actor),
+        orderBy: { id: 'asc' },
+        take: 10_001,
+        include: movementView,
+      });
+      if (rows.length > 10_000) {
+        throw new MovementError(413, 'SYNC_SNAPSHOT_TOO_LARGE', 'El historial supera el límite de sincronización inicial.');
+      }
+      return rows.map(movementJson);
+    },
+
+    async syncDetail(actor: Actor, id: string) {
+      const all = await canReadAll(db, actor);
+      if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) return null;
+      const row = await db.financialMovement.findFirst({
+        where: { ...(all ? { companyId: actor.companyId } : ownScope(actor)), id },
+        include: movementView,
+      });
+      return row ? movementJson(row) : null;
+    },
+
     async list(actor: Actor, filters: MovementFilters) {
       const all = await canReadAll(db, actor);
       if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) throw denied();
