@@ -28,6 +28,15 @@ env -u DATABASE_URL -u DATABASE_MIGRATION_URL node --env-file=.env.neon \
 
 Consulta `GET /api/v1/ready` para comprobar el acceso a PostgreSQL. El aprovisionamiento de la empresa y del primer administrador en Neon requiere el procedimiento de producción. El seed de desarrollo exige una base local.
 
+## Administrador web en Vercel
+
+El panel estático (`apps/admin`) se despliega en Vercel usando [apps/admin/vercel.json](../apps/admin/vercel.json) con **Root Directory** `apps/admin`, **Framework** `Vite`, **Output Directory** `dist`, **Node.js** `24.x` y `sourceFilesOutsideRootDirectory` habilitado para el lockfile del monorepo.
+
+- La API (`apps/api`) no debe alojarse en disco efímero serverless por el almacenamiento de archivos privados (`FILE_STORAGE_DIR`).
+- Como la cookie de refresh web usa `SameSite=Strict`, al conectar la API desplegada se debe usar una de estas opciones:
+  1. **Proxy en el mismo origen desde Vercel**: añadir un rewrite de `/api/v1/:path*` hacia `https://<tu-api>/api/v1/:path*` en `apps/admin/vercel.json`, mantener `VITE_API_BASE_URL=/api/v1` y registrar el origen web en `WEB_ALLOWED_ORIGINS` de la API.
+  2. **Mismo dominio raíz**: `admin.tudominio.com` en Vercel y `api.tudominio.com` en el hosting de la API, definiendo `VITE_API_BASE_URL=https://api.tudominio.com/api/v1` en Vercel y `WEB_ALLOWED_ORIGINS=https://admin.tudominio.com` en la API.
+
 ## Archivos privados
 
 Configura `FILE_STORAGE_DIR` con la ruta absoluta de un volumen persistente de la API. La cuenta que ejecuta la API necesita acceso de escritura y lectura. Mantén este directorio fuera del webroot y de cualquier ubicación servida por el proxy. Los archivos se guardan como `<UUID de empresa>/<UUID de archivo>`. Neon conserva los metadatos. Si `FILE_STORAGE_DIR` está vacío, la API responde `503` en las rutas de carga y descarga.
