@@ -27,6 +27,8 @@
     "test:catalogs": "node --import tsx --test test/integration/catalogs.test.mjs",
     "pretest:vehicles": "npm run db:generate",
     "test:vehicles": "node --import tsx --test test/integration/vehicles.test.mjs",
+    "pretest:sync": "npm run db:generate",
+    "test:sync": "node --import tsx --test test/integration/sync.test.mjs",
     "pretest:movements": "npm run db:generate",
     "test:movements": "node --import tsx --test test/integration/movements.test.mjs"
   },

@@ -326,7 +326,36 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> _complete(SessionTokens tokens, {SavedSession? previous}) async {
+  Future<bool> reconnectIfOffline() async {
+    if (state.phase == AuthPhase.online) return true;
+    if (state.phase != AuthPhase.offline || _working) return false;
+    _working = true;
+    try {
+      final saved = _session ?? await _storage.read();
+      if (saved == null) return false;
+      final tokens = await _api.renew(saved.refresh);
+      await _complete(tokens, previous: saved, autoSync: false);
+      return state.phase == AuthPhase.online;
+    } on AuthProblem catch (error) {
+      if (error.invalid) {
+        await _forget();
+        if (!isClosed) {
+          emit(AuthState(AuthPhase.signedOut, error: error.message));
+        }
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      _working = false;
+    }
+  }
+
+  Future<void> _complete(
+    SessionTokens tokens, {
+    SavedSession? previous,
+    bool autoSync = true,
+  }) async {
     // Store the rotated refresh before the next network request.
     final pending = SavedSession(
       refresh: tokens.refresh,
@@ -349,7 +378,7 @@ class AuthCubit extends Cubit<AuthState> {
     _access = tokens.access;
     if (!isClosed) {
       emit(AuthState(AuthPhase.online, profile: profile));
-      if (_syncEngine != null) unawaited(_syncAfterAuthentication());
+      if (autoSync && _syncEngine != null) unawaited(_syncAfterAuthentication());
     }
   }
 

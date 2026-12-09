@@ -69,12 +69,17 @@ class MovementCubit extends Cubit<MovementState> {
     try {
       var didSynchronize = false;
       String? syncError;
-      if (synchronize && online) {
-        try {
-          await auth.syncNow();
-          didSynchronize = true;
-        } catch (_) {
-          syncError = 'No se pudo actualizar con el servidor; se muestran los datos locales.';
+      if (synchronize) {
+        final connected = online || await auth.reconnectIfOffline();
+        if (connected) {
+          try {
+            await auth.syncNow();
+            didSynchronize = true;
+          } catch (_) {
+            syncError = 'No se pudo actualizar con el servidor; se muestran los datos locales.';
+          }
+        } else if (auth.state.phase == AuthPhase.offline) {
+          syncError = 'Sin conexión; se muestran los datos guardados en este dispositivo.';
         }
       }
       final values = await Future.wait([
@@ -266,7 +271,7 @@ class MovementCubit extends Cubit<MovementState> {
   Future<void> retryAttachment(String operationId) async {
     try {
       await auth.retryPendingAttachment(operationId);
-      if (online) await auth.syncNow();
+      if (online || await auth.reconnectIfOffline()) await auth.syncNow();
       await load();
     } catch (_) {
       emit(

@@ -354,9 +354,12 @@ class SyncEngine {
           mime: attachment.mime,
           bytes: bytes,
         );
+        final returnedChecksum = result['checksum'];
         if (result['id'] != attachment.id ||
-            result['checksum'] != attachment.checksum ||
-            result['size'] != attachment.size) {
+            result['mime'] != attachment.mime ||
+            result['size'] != attachment.size ||
+            (returnedChecksum != null &&
+                returnedChecksum != attachment.checksum)) {
           throw const FormatException(
             'La API devolvió metadatos de comprobante distintos.',
           );

@@ -33,7 +33,9 @@ class _SyncScreenState extends State<SyncScreen> {
       _error = null;
     });
     try {
-      if (synchronize && widget.cubit.state.phase == AuthPhase.online) {
+      if (synchronize &&
+          (widget.cubit.state.phase == AuthPhase.online ||
+              await widget.cubit.reconnectIfOffline())) {
         await widget.cubit.syncNow();
       }
       final results = await Future.wait<Object?>([

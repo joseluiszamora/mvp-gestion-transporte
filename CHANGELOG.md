@@ -1,13 +1,16 @@
 # Changelog
 
-## En desarrollo — TASK-011
+## Validada en desarrollo — TASK-011
 
-- Finanzas móvil offline sobre el outbox existente, con sincronización de movimientos y comprobantes diferidos después de confirmar el registro en el servidor.
+- Finanzas móvil offline sobre el outbox cifrado existente, con sincronización de movimientos, edición local previa al envío, estados y comprobantes diferidos tras confirmar el movimiento en el servidor.
+- Correcciones en móvil: validación de metadatos de comprobante diferido alineada con OpenAPI (sin exigir `checksum` en respuesta), filtrado exclusivo de categorías `GENERAL`, visualización de `código · placa` en tarjetas y reconexión directa desde `AuthPhase.offline` al refrescar.
+- Validada con Flutter 3.47.6 (`flutter analyze` y 17/17 pruebas automatizadas), 6 integraciones de API en PostgreSQL 17 y prueba E2E en emulador Android x86_64 (modo avión, edición previa al envío, reinicio forzado con PIN local, reconexión idempotente sin duplicados y rechazo visible por conflicto).
 
-## En desarrollo — TASK-010
+## Validada en desarrollo — TASK-010
 
 - Panel web de movimientos con filtros, detalle, alta, corrección versionada, anulación y comprobantes privados.
-- El API protege la carga y descarga de comprobantes por empresa, autoría/asignación y permisos, con reintentos UUID y verificación SHA-256. La web conserva el UUID de una carga pendiente para reintentar sin duplicar.
+- El API protege la carga y descarga de comprobantes por empresa, autoría/asignación y permisos, con reintentos UUID y verificación SHA-256. La web conserva el UUID de una carga pendiente para reintentar sin duplicar y limpia estado local al cambiar de movimiento.
+- Verificación visual en navegador completada para Admin, Conductor y Consulta (validaciones servidor 400/409, adjuntos, filtros, `375 px` sin desbordamiento horizontal y `1280 px`); CI actualizado para ejecutar `test:sync` y `test:movements`.
 - Las migraciones de finanzas y comprobantes se aplicaron en Neon después de validar el respaldo y la restauración aislada; Prisma confirma las diez migraciones al día.
 
 ## Validada en desarrollo — TASK-009

@@ -222,7 +222,12 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
 
   bool get _isEditing => widget.editing != null;
   List<Json> get _availableCategories => widget.categories
-      .where((row) => row['type'] == _type && row['active'] != false)
+      .where(
+        (row) =>
+            row['type'] == _type &&
+            row['active'] != false &&
+            (row['kind'] == null || row['kind'] == 'GENERAL'),
+      )
       .toList();
   List<Json> get _availableVehicles =>
       widget.vehicles.where((row) => row['status'] == 'ACTIVE').toList();
@@ -317,7 +322,10 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             ],
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              initialValue: _categoryId,
+              key: ValueKey('category-$_type'),
+              initialValue: _availableCategories.any((row) => row['id'] == _categoryId)
+                  ? _categoryId
+                  : null,
               decoration: const InputDecoration(labelText: 'Categoría'),
               items: _availableCategories
                   .map(
@@ -354,14 +362,17 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              initialValue: _vehicleId,
+              key: ValueKey('vehicle-$_type-${widget.requireVehicle}'),
+              initialValue: _availableVehicles.any((row) => row['id'] == _vehicleId)
+                  ? _vehicleId
+                  : null,
               decoration: InputDecoration(
                 labelText: _type == 'INCOME' || widget.requireVehicle
                     ? 'Vehículo'
                     : 'Vehículo (opcional)',
               ),
               items: [
-                if (_type == 'EXPENSE')
+                if (_type == 'EXPENSE' && !widget.requireVehicle)
                   const DropdownMenuItem<String>(
                     value: null,
                     child: Text('Sin vehículo'),
@@ -655,7 +666,7 @@ class _MovementCard extends StatelessWidget {
       paymentMethods,
       movement['paymentMethodId'],
     );
-    final vehicle = _relatedName(
+    final vehicle = _vehicleLabel(
       movement['vehicle'],
       vehicles,
       movement['vehicleId'],
@@ -758,6 +769,21 @@ class _MovementCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String? _vehicleLabel(dynamic nested, List<Json> rows, dynamic id) {
+    String? format(Json row) {
+      final code = row['code'] as String?;
+      final plate = row['plate'] as String?;
+      if (code != null && plate != null) return '$code · $plate';
+      return plate ?? code;
+    }
+    if (nested is Json) return format(nested);
+    if (id is! String) return null;
+    for (final row in rows) {
+      if (row['id'] == id) return format(row);
+    }
+    return null;
   }
 
   String? _relatedName(dynamic nested, List<Json> rows, dynamic id) {

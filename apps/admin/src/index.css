@@ -21,7 +21,7 @@
 
 @layer components {
   .auth-card {
-    @apply rounded-2xl border border-current/15 p-6 shadow-sm sm:p-8;
+    @apply min-w-0 rounded-2xl border border-current/15 p-6 shadow-sm sm:p-8;
     background: light-dark(#ffffff, #152e29);
   }
 
@@ -58,7 +58,7 @@
   }
 
   .finance-panel {
-    @apply mt-8 border-t border-current/15 pt-6 text-left;
+    @apply mt-8 min-w-0 border-t border-current/15 pt-6 text-left;
   }
 
   .finance-panel h2 {
@@ -138,7 +138,7 @@
   }
 
   .finance-filters {
-    @apply mt-5 grid grid-cols-1 gap-3 rounded-xl border border-current/15 p-4 sm:grid-cols-2 lg:grid-cols-4;
+    @apply mt-5 grid grid-cols-1 items-end gap-3 rounded-xl border border-current/15 p-4 sm:grid-cols-2 lg:grid-cols-4;
   }
 
   .finance-table-scroll {
