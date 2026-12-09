@@ -18,7 +18,7 @@ function paged<T extends { id: string }>(rows: T[], limit: number) {
 
 const movementErrors: typeof authErrors = (error, request, response, next) => {
   if (error?.type === 'entity.too.large') {
-    error = new MovementError(413, 'MOVEMENT_ATTACHMENT_TOO_LARGE', 'El comprobante supera los 10 MiB.');
+    error = new MovementError(413, 'MOVEMENT_ATTACHMENT_TOO_LARGE', 'El comprobante supera los 4 MiB.');
   } else if (error?.type === 'encoding.unsupported') {
     error = new MovementError(415, 'UNSUPPORTED_FILE_ENCODING', 'Envía el comprobante sin compresión HTTP.');
   }

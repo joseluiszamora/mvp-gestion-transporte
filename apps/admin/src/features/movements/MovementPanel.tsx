@@ -453,8 +453,8 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
 
   async function uploadAttachment(pending: PendingAttachment) {
     if (!selected) return;
-    if (pending.file.size > 10 * 1024 * 1024) {
-      setError('El comprobante supera los 10 MiB.');
+    if (pending.file.size > 4 * 1024 * 1024) {
+      setError('El comprobante supera los 4 MiB.');
       return;
     }
     setAttachmentBusy(true);
@@ -631,7 +631,7 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
 
           <div className="finance-attachments">
             <div className="finance-heading">
-              <div><h4>Comprobantes</h4><p className="finance-hint">PDF, JPEG, PNG o WebP · máximo 10 MiB por archivo</p></div>
+              <div><h4>Comprobantes</h4><p className="finance-hint">PDF, JPEG, PNG o WebP · máximo 4 MiB por archivo</p></div>
               {canUploadSelected && <label className="finance-secondary finance-file-label">
                 {attachmentBusy ? 'Subiendo…' : 'Adjuntar archivo'}
                 <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={attachmentBusy}

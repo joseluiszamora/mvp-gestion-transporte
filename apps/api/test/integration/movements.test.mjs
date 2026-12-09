@@ -221,7 +221,7 @@ test('movimientos exactos, idempotencia, reglas de ingreso, versiones, anulació
   assert.equal((await fileCall(attachmentPath, { access: adminAccess, attachmentId: randomUUID(), bytes: Buffer.from('texto') })).status, 415);
   assert.equal((await fileCall(attachmentPath, { access: adminAccess, attachmentId: randomUUID(), bytes: png, mime: 'application/pdf' })).status, 415);
   assert.equal((await fileCall(attachmentPath, {
-    access: adminAccess, attachmentId: randomUUID(), bytes: Buffer.alloc(10 * 1024 * 1024 + 1), mime: 'application/octet-stream',
+    access: adminAccess, attachmentId: randomUUID(), bytes: Buffer.alloc(4 * 1024 * 1024 + 1), mime: 'application/octet-stream',
   })).status, 413);
   assert.equal((await fileCall(attachmentPath, { access: adminAccess, bytes: png, attachmentId, csrf: false })).status, 403);
   const managerUploads = await Promise.all([

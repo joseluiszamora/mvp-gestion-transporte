@@ -4,7 +4,7 @@ import type { Actor } from '../auth/auth-service.js';
 import type { PrivateStorage } from '../files/private-storage.js';
 import { auditVehicle, fileSummary, forbiddenVehicle, lockCompany, missingVehicle, scopeVehicles, VehicleError } from './vehicle-repository.js';
 
-export const maxFileSize = 10 * 1024 * 1024;
+export const maxFileSize = 4 * 1024 * 1024;
 const extensions = new Map([
   ['application/pdf', 'pdf'], ['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp'],
 ]);
@@ -34,7 +34,7 @@ function prepareFile(bytes: unknown, declared: string, photo: boolean) {
       : new VehicleError(400, 'EMPTY_VEHICLE_DOCUMENT_FILE', 'Selecciona un archivo para el documento.');
   }
   if (bytes.length > maxFileSize) {
-    throw new VehicleError(413, 'VEHICLE_DOCUMENT_FILE_TOO_LARGE', 'El archivo supera los 10 MiB.');
+    throw new VehicleError(413, 'VEHICLE_DOCUMENT_FILE_TOO_LARGE', 'El archivo supera los 4 MiB.');
   }
   const mime = detectMime(bytes);
   if (!mime || (photo && mime === 'application/pdf') || (declared && declared !== 'application/octet-stream' && declared !== mime)) {

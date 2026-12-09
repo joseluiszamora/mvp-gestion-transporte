@@ -706,9 +706,9 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
       final reportedSize = await file.length();
       if (reportedSize == null ||
           reportedSize < 1 ||
-          reportedSize > 10 * 1024 * 1024) {
+          reportedSize > 4 * 1024 * 1024) {
         throw const FormatException(
-          'El comprobante debe pesar entre 1 byte y 10 MiB.',
+          'El comprobante debe pesar entre 1 byte y 4 MiB.',
         );
       }
       final bytes = await file.readAsBytes();

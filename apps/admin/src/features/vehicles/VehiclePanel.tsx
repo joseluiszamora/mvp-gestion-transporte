@@ -72,8 +72,8 @@ function VehiclePhotoPanel({ vehicle, manage, onChange, fail, notify }: {
   async function attach(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const file = new FormData(event.currentTarget).get('photo');
-    if (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024) {
-      fail(new ApiError(400, 'Selecciona una imagen de hasta 10 MiB.'));
+    if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) {
+      fail(new ApiError(400, 'Selecciona una imagen de hasta 4 MiB.'));
       return;
     }
     setSaving(true);
@@ -225,8 +225,8 @@ function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; man
     event.preventDefault();
     const form = event.currentTarget;
     const file = new FormData(form).get('attachment');
-    if (!(file instanceof File) || !file.size || file.size > 10 * 1024 * 1024) {
-      fail(new ApiError(400, 'Selecciona un archivo de hasta 10 MiB.'));
+    if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) {
+      fail(new ApiError(400, 'Selecciona un archivo de hasta 4 MiB.'));
       return;
     }
     setFileBusy(true);

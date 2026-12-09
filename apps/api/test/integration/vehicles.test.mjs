@@ -169,7 +169,7 @@ test('vehículos, credenciales de flota, asignación y kilometraje histórico', 
     assert.equal(await status(adminAccess, { bytes: png, target: `${path}/documents/no-es-un-uuid/content` }), 400);
     assert.equal(await status(adminAccess, { bytes: Buffer.from('Archivo de texto') }), 415);
     assert.equal(await status(adminAccess, { bytes: png, mime: 'application/pdf' }), 415);
-    assert.equal(await status(adminAccess, { bytes: Buffer.alloc(10 * 1024 * 1024 + 1) }), 413);
+    assert.equal(await status(adminAccess, { bytes: Buffer.alloc(4 * 1024 * 1024 + 1) }), 413);
 
     const uploads = await Promise.all([fileRequest(filePath, adminAccess, { bytes: png }), fileRequest(filePath, adminAccess, { bytes: png })]);
     assert.deepEqual(uploads.map((response) => response.status).sort(), [200, 201]);

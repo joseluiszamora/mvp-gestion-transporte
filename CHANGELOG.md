@@ -1,5 +1,11 @@
 # Changelog
 
+## Despliegue en Vercel — Web + API + Vercel Blob privado (D36)
+
+- Adaptador de almacenamiento privado para **Vercel Blob** (`@vercel/blob`, `access: 'private'`) en `apps/api`, manteniendo `FILE_STORAGE_DIR` local para desarrollo y pruebas.
+- Entrypoint Express para Vercel (`apps/api/src/index.ts`, `apps/api/vercel.json`) con `trust proxy = 1` en Vercel y límite de carga directa ajustado a **4 MiB** en API, admin web, app móvil y contrato OpenAPI (compatible con el tope de 4.5 MB de Vercel Functions).
+- Proxy `/api/v1/:path*` en `apps/admin/vercel.json` hacia `mvp-gestion-transporte-api.vercel.app` para operar cookies `SameSite=Strict` en el mismo origen.
+
 ## Validada en desarrollo — TASK-012
 
 - Detalle 1:1 de combustible (`fuel_records`) y enlace transaccional del odómetro (`vehicle_odometer_logs.source_movement_id`) en creación, corrección versionada, anulación y sincronización offline (`CREATE_MOVEMENT`).

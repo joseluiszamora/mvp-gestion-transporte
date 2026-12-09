@@ -2414,7 +2414,7 @@
       "post": {
         "operationId": "uploadVehicleDocumentFile",
         "summary": "Adjuntar un archivo privado a un documento del vehículo",
-        "description": "Requiere vehicles.manage, origen autorizado, X-CSRF-Protection y un cuerpo binario de hasta 10 MiB. Se admite un archivo por documento.",
+        "description": "Requiere vehicles.manage, origen autorizado, X-CSRF-Protection y un cuerpo binario de hasta 4 MiB. Se admite un archivo por documento.",
         "security": [
           {
             "bearerAuth": []
@@ -2505,7 +2505,7 @@
             "description": "El documento ya tiene un archivo diferente"
           },
           "413": {
-            "description": "El archivo supera 10 MiB"
+            "description": "El archivo supera 4 MiB"
           },
           "415": {
             "description": "Formato o contenido no admitido"
@@ -2645,7 +2645,7 @@
       "post": {
         "operationId": "uploadVehiclePhoto",
         "summary": "Adjuntar la foto privada del vehículo",
-        "description": "Requiere vehicles.manage y un archivo binario de hasta 10 MiB.",
+        "description": "Requiere vehicles.manage y un archivo binario de hasta 4 MiB.",
         "security": [
           {
             "bearerAuth": []
@@ -2730,7 +2730,7 @@
             "description": "El vehículo ya tiene una foto diferente"
           },
           "413": {
-            "description": "La foto supera 10 MiB"
+            "description": "La foto supera 4 MiB"
           },
           "415": {
             "description": "Formato de imagen no admitido"
@@ -3392,7 +3392,7 @@
             "description": "ID de comprobante reutilizado con otros datos"
           },
           "413": {
-            "description": "Comprobante superior a 10 MiB"
+            "description": "Comprobante superior a 4 MiB"
           },
           "415": {
             "description": "Formato de archivo no admitido"
@@ -5090,7 +5090,7 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 10485760
+            "maximum": 4194304
           }
         },
         "required": [
@@ -5119,7 +5119,7 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 10485760
+            "maximum": 4194304
           }
         },
         "required": [
@@ -5406,7 +5406,7 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 10485760
+            "maximum": 4194304
           },
           "createdAt": {
             "type": "string",

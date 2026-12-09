@@ -7,7 +7,7 @@ import type { PrivateStorage } from '../files/private-storage.js';
 import { MovementError } from './movement-service.js';
 import { movementPermissions } from './movement-permissions.js';
 
-export const maxMovementAttachmentSize = 10 * 1024 * 1024;
+export const maxMovementAttachmentSize = 4 * 1024 * 1024;
 
 const extensions = new Map([
   ['application/pdf', 'pdf'],
@@ -41,7 +41,7 @@ function prepareFile(bytes: unknown, declared: string) {
     throw new MovementError(400, 'EMPTY_MOVEMENT_ATTACHMENT', 'Selecciona un comprobante.');
   }
   if (bytes.length > maxMovementAttachmentSize) {
-    throw new MovementError(413, 'MOVEMENT_ATTACHMENT_TOO_LARGE', 'El comprobante supera los 10 MiB.');
+    throw new MovementError(413, 'MOVEMENT_ATTACHMENT_TOO_LARGE', 'El comprobante supera los 4 MiB.');
   }
   const mime = detectMime(bytes);
   if (!mime || (declared && declared !== 'application/octet-stream' && declared !== mime)) {

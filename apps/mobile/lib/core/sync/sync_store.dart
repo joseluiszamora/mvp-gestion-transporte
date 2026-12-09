@@ -779,7 +779,7 @@ class SyncStore {
   void _validateAttachment(MovementAttachmentInput? attachment) {
     if (attachment == null) return;
     if (attachment.size < 1 ||
-        attachment.size > 10 * 1024 * 1024 ||
+        attachment.size > 4 * 1024 * 1024 ||
         attachment.bytes.length != attachment.size ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(attachment.checksum) ||
         !const {

@@ -43,7 +43,7 @@ Ejemplo ficticio. `amount` debe ser string decimal positivo de hasta 12 enteros 
 
 `PATCH /movements/{id}` requiere permiso `movements.manage`, `expectedVersion` y `reason`. Cada corrección incrementa la versión y guarda before/after en auditoría. `POST /movements/{id}/void` recibe `expectedVersion` y `reason`, conserva el registro como `VOIDED` y lo excluye de la consulta predeterminada. Una versión obsoleta devuelve 409 con la versión y el estado actuales.
 
-Las respuestas de movimientos incluyen `attachments` con metadatos. `POST /movements/{id}/attachments` envía el archivo sin compresión HTTP y `X-Attachment-Id` con UUID estable. Se admiten PDF, JPEG, PNG y WebP hasta 10 MiB. El autor puede adjuntar a sus movimientos mientras conserva la asignación vigente; `movements.manage` habilita adjuntar a movimientos de la empresa. El mismo ID y contenido devuelve 200; contenido diferente devuelve 409. `GET /attachments/{id}/content` vuelve a comprobar el alcance de lectura del movimiento y verifica SHA-256 antes de descargar el contenido privado.
+Las respuestas de movimientos incluyen `attachments` con metadatos. `POST /movements/{id}/attachments` envía el archivo sin compresión HTTP y `X-Attachment-Id` con UUID estable. Se admiten PDF, JPEG, PNG y WebP hasta 4 MiB. El autor puede adjuntar a sus movimientos mientras conserva la asignación vigente; `movements.manage` habilita adjuntar a movimientos de la empresa. El mismo ID y contenido devuelve 200; contenido diferente devuelve 409. `GET /attachments/{id}/content` vuelve a comprobar el alcance de lectura del movimiento y verifica SHA-256 antes de descargar el contenido privado.
 
 Los ingresos `SERVICE` se pueden registrar varias veces por vehículo y fecha. Un ingreso `DAILY` no se puede combinar con servicios activos de ese vehículo y fecha; solo puede existir un `DAILY` activo. La validación se serializa por empresa dentro de una transacción. No DELETE financiero.
 
@@ -106,13 +106,13 @@ Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`. La API r
 
 ## Archivos de documentos vehiculares
 
-- `POST /vehicles/{id}/documents/{documentId}/content` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe el archivo binario de hasta 10 MiB sin compresión HTTP. Se admite PDF, JPEG, PNG y WebP. El servidor verifica el formato con las firmas del contenido y acepta `application/octet-stream` cuando el cliente desconoce el MIME.
+- `POST /vehicles/{id}/documents/{documentId}/content` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe el archivo binario de hasta 4 MiB sin compresión HTTP. Se admite PDF, JPEG, PNG y WebP. El servidor verifica el formato con las firmas del contenido y acepta `application/octet-stream` cuando el cliente desconoce el MIME.
 - La primera carga devuelve `201` y `{id, mime, size}`. Repetir el contenido para el mismo documento devuelve `200` con los mismos metadatos. Un contenido distinto devuelve `409`. Un formato inválido devuelve `415` y un cuerpo demasiado grande devuelve `413`.
 - `GET /vehicles/{id}/documents/{documentId}/content` requiere `vehicles.read_all` y valida empresa, vehículo y documento. Verifica SHA-256 antes de responder con descarga y `Cache-Control: no-store`. El listado de documentos incluye `attachment` con los metadatos públicos del archivo o `null`.
 
 ## Foto privada del vehículo
 
-- `POST /vehicles/{id}/photo` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe una imagen JPEG, PNG o WebP de hasta 10 MiB. Devuelve `201` con `{id, mime, size}` en la primera carga, `200` al repetir los mismos bytes y `409` si el vehículo ya tiene una foto distinta.
+- `POST /vehicles/{id}/photo` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe una imagen JPEG, PNG o WebP de hasta 4 MiB. Devuelve `201` con `{id, mime, size}` en la primera carga, `200` al repetir los mismos bytes y `409` si el vehículo ya tiene una foto distinta.
 - `GET /vehicles/{id}/photo` requiere acceso al vehículo de la empresa activa. Un conductor pierde acceso cuando se revoca su asignación. La ruta verifica SHA-256 y devuelve los bytes con `Cache-Control: no-store` y nombre de descarga generado por el servidor. El listado y detalle de vehículos incluyen `photo` con sus metadatos o `null`.
 
 ## Combustibles (TASK-012)
