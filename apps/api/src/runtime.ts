@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { createApp } from './app.js';
+import { createApp } from './create-app.js';
 import { createDatabase } from './infrastructure/database.js';
 import { createAuthService } from './modules/auth/auth-service.js';
 import { createCatalogService } from './modules/catalogs/catalog-service.js';
