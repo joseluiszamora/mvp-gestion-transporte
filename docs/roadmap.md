@@ -27,7 +27,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-009 | Finanzas backend | 005,006,008 | Validada en desarrollo |
 | TASK-010 | Finanzas web | 009 | Validada en desarrollo |
 | TASK-011 | Finanzas móvil offline | 007,008,009,010 | Validada en desarrollo |
-| TASK-012 | Combustible | 009,010,011 | Pendiente |
+| TASK-012 | Combustible | 009,010,011 | Validada en desarrollo |
 | TASK-013 | Repuestos | 009,010,011 | Pendiente |
 | TASK-014 | Importación Excel | 009,012,013 | Pendiente |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
@@ -43,5 +43,7 @@ TASK-009 quedó validada en desarrollo con pruebas locales de API e integración
 TASK-010 quedó validada en desarrollo con listado, formularios, corrección/anulación, filtros, comprobantes privados y verificación visual/interactiva en navegador para Admin, Conductor y Consulta (incluyendo corrección de desbordamiento a `375 px` y alta de `test:sync` y `test:movements` en CI).
 
 TASK-011 quedó validada en desarrollo tras corregir la validación de respuesta de comprobantes diferidos, el filtro de categorías `GENERAL`, la etiqueta de vehículo y la reconexión directa desde modo offline. Pasaron `flutter analyze`, `flutter test` (17/17 con Flutter 3.47.6), las 6 integraciones API (8/8 con las 11 migraciones) y el recorrido E2E en emulador Android (modo avión, creación y edición local, reinicio forzado con PIN, reconexión sin duplicados y rechazo visible).
+
+TASK-012 quedó validada en desarrollo con detalle 1:1 en `fuel_records`, enlace transaccional `vehicle_odometer_logs.source_movement_id`, cálculo exacto *half-up* (`Decimal`/`BigInt`), `GET /api/v1/fuel-records` sin atribución dual ni división por cero, formularios web y móvil offline, 12 migraciones aplicadas en PostgreSQL 17 local, 7 suites de integración (9/9) y Flutter 3.47.6 (`analyze`, 18/18 tests y APK debug). La migración en Neon queda pendiente de autorización.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

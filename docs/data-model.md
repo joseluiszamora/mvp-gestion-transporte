@@ -23,7 +23,7 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 | vehicle_documents | company_id, vehicle_id, document_type_id, number, issued_on, expires_on | fechas coherentes |
 | vehicle_document_files | company_id, document_id, mime, size, checksum, created_at | FK compuesta al documento de la misma empresa, un archivo opcional por documento, UUID como nombre físico y SHA-256 |
 | vehicle_photos | company_id, vehicle_id, mime, size, checksum, created_at | FK compuesta al vehículo de la misma empresa, una foto opcional por vehículo, UUID como nombre físico y SHA-256 |
-| vehicle_odometer_logs | company_id, vehicle_id, km, occurred_at, created_by, voided_at | km >=0; orden cronológico validado; source_movement_id se incorpora con movimientos financieros |
+| vehicle_odometer_logs | company_id, vehicle_id, km, occurred_at, created_by, voided_at, source_movement_id? | km >=0; orden cronológico validado; índice único parcial activo por `(company_id, source_movement_id)` |
 | financial_categories | company_id, type, parent_id, name, kind, active | parent mismo tipo/empresa, sin ciclos; kind GENERAL/FUEL/PART |
 | payment_methods | company_id, name, active | catálogo |
 | suppliers | company_id, name, contact, active | opcional |
@@ -48,4 +48,4 @@ Todos los IDs UUID; timestamps timestamptz UTC; fechas operativas date. Campos c
 - Estados de negocio ACTIVE/VOIDED distintos de estado local de sincronización. Version inicia en 1, incremento en modificación/anulación; conflicto 409.
 - Índices: movimientos(company_id,operation_date,status), (company_id,vehicle_id,operation_date), (company_id,category_id,operation_date), auditoría(company_id,created_at), cambios(company_id,sequence). Índice unique parcial para external_id no nulo por empresa/origen y asignaciones activas; revisar SQL de migración.
 - Catálogos desactivados permanecen consultables históricamente; no permitir nuevas operaciones con elementos inactivos salvo importación histórica explícitamente validada por admin.
-- TASK-009 implementa el movimiento común y categorías GENERAL. `financial_movement_items`, `fuel_records` y el enlace del kilometraje con el movimiento se incorporan con TASK-012/TASK-013 para conservar detalle y total en una sola transacción.
+- TASK-009 implementa el movimiento común y categorías GENERAL. TASK-012 incorpora `fuel_records` (1:1 con `financial_movements`) y `vehicle_odometer_logs.source_movement_id` en una sola transacción. `financial_movement_items` se incorpora con TASK-013.

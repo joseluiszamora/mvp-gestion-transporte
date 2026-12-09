@@ -4,8 +4,8 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import { hasTenantPermission } from '../auth/auth-repository.js';
 import type { Actor } from '../auth/auth-service.js';
 import type { SyncOperation } from '../sync/sync-service.js';
-import { createMovement } from './movement-input.js';
-import type { CreateMovement, MovementFilters, PatchMovement } from './movement-input.js';
+import { createMovement, fuelTotalAmount } from './movement-input.js';
+import type { CreateMovement, FuelRecordFilters, MovementFilters, PatchMovement } from './movement-input.js';
 import { movementPermissions } from './movement-permissions.js';
 
 export class MovementError extends Error {
@@ -31,12 +31,38 @@ const movementView = {
   vehicle: { select: { id: true, code: true, plate: true } },
   supplier: { select: { id: true, name: true } },
   attachments: { orderBy: { createdAt: 'asc' }, select: { id: true, mime: true, size: true, createdAt: true } },
+  fuelRecord: {
+    select: {
+      id: true,
+      quantity: true,
+      unitPrice: true,
+      odometerKm: true,
+      fullTank: true,
+      station: true,
+      fuelType: {
+        select: {
+          id: true,
+          name: true,
+          unit: { select: { id: true, code: true, name: true } },
+        },
+      },
+    },
+  },
 } as const;
 
 type MovementView = Prisma.FinancialMovementGetPayload<{ include: typeof movementView }>;
 
 function dateOnly(value: Date) {
   return value.toISOString().slice(0, 10);
+}
+
+function boliviaDayBounds(operationDate: Date) {
+  // America/La_Paz is fixed UTC-04:00 (no DST).
+  const day = dateOnly(operationDate);
+  const start = new Date(`${day}T04:00:00.000Z`);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const midday = new Date(`${day}T16:00:00.000Z`);
+  return { start, end, midday };
 }
 
 function movementJson(row: MovementView) {
@@ -49,6 +75,17 @@ function movementJson(row: MovementView) {
     paymentMethod: row.paymentMethod,
     supplier: row.supplier,
     attachments: row.attachments.map(({ id, mime, size, createdAt }) => ({ id, mime, size, createdAt: createdAt.toISOString() })),
+    fuel: row.fuelRecord
+      ? {
+        id: row.fuelRecord.id,
+        fuelType: row.fuelRecord.fuelType,
+        quantity: row.fuelRecord.quantity.toFixed(4),
+        unitPrice: row.fuelRecord.unitPrice.toFixed(4),
+        odometerKm: row.fuelRecord.odometerKm,
+        fullTank: row.fuelRecord.fullTank,
+        station: row.fuelRecord.station,
+      }
+      : null,
     amount: row.amount.toFixed(2),
     description: row.description,
     reference: row.reference,
@@ -72,7 +109,7 @@ function asJson(value: unknown) {
 
 function stableJson(value: unknown): string {
   if (value instanceof Date) return JSON.stringify(value.toISOString());
-  if (value instanceof Prisma.Decimal) return JSON.stringify(value.toFixed(2));
+  if (value instanceof Prisma.Decimal) return JSON.stringify(value.toFixed(4));
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;
@@ -82,7 +119,7 @@ function stableJson(value: unknown): string {
 }
 
 function creationHash(input: CreateMovement) {
-  const canonical = {
+  const canonical: Record<string, unknown> = {
     id: input.id,
     type: input.type,
     incomeMode: input.incomeMode ?? null,
@@ -96,6 +133,16 @@ function creationHash(input: CreateMovement) {
     operationDate: dateOnly(input.operationDate),
     occurredAt: input.occurredAt?.toISOString() ?? null,
   };
+  if (input.fuel) {
+    canonical.fuel = {
+      fuelTypeId: input.fuel.fuelTypeId,
+      quantity: input.fuel.quantity.toFixed(4),
+      unitPrice: input.fuel.unitPrice.toFixed(4),
+      odometerKm: input.fuel.odometerKm,
+      fullTank: input.fuel.fullTank,
+      station: input.fuel.station ?? null,
+    };
+  }
   return createHash('sha256').update(stableJson(canonical)).digest('hex');
 }
 
@@ -138,14 +185,21 @@ async function checkReferences(
   actor: Actor,
   input: CreateMovement,
   manager: boolean,
+  existingFuelTypeId?: string,
 ) {
   const category = await tx.financialCategory.findFirst({
     where: { companyId: actor.companyId, id: input.categoryId, type: input.type, active: true },
     select: { kind: true },
   });
   if (!category) throw invalid('Selecciona una categoría activa del tipo correcto y de tu empresa.');
-  if (category.kind !== 'GENERAL') {
-    throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere el detalle de combustible o repuestos de su módulo.');
+  if (category.kind === 'PART') {
+    throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere el detalle de repuestos de su módulo.');
+  }
+  if (category.kind === 'FUEL' && !input.fuel) {
+    throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere registrar el detalle de combustible.');
+  }
+  if (category.kind === 'GENERAL' && input.fuel) {
+    throw invalid('El detalle de combustible solo aplica a categorías de tipo combustible.');
   }
 
   if (!await tx.paymentMethod.findFirst({
@@ -182,6 +236,103 @@ async function checkReferences(
       select: { id: true },
     });
     if (!assigned) throw missing();
+  }
+
+  if (input.fuel) {
+    if (!input.vehicleId) throw invalid('Una carga de combustible requiere seleccionar un vehículo.');
+    const expected = fuelTotalAmount(input.fuel.quantity, input.fuel.unitPrice);
+    if (!expected.equals(input.amount)) {
+      throw invalid(`El importe debe coincidir con cantidad × precio unitario (${expected.toFixed(2)}).`);
+    }
+    const fuelTypeChanged = input.fuel.fuelTypeId !== existingFuelTypeId;
+    const fuelType = await tx.fuelType.findFirst({
+      where: {
+        companyId: actor.companyId,
+        id: input.fuel.fuelTypeId,
+        ...(fuelTypeChanged ? { active: true } : {}),
+      },
+      select: { id: true },
+    });
+    if (!fuelType) throw invalid('Selecciona un tipo de combustible activo de tu empresa.');
+    const admitted = await tx.vehicleFuelType.findUnique({
+      where: {
+        companyId_vehicleId_fuelTypeId: {
+          companyId: actor.companyId,
+          vehicleId: input.vehicleId,
+          fuelTypeId: input.fuel.fuelTypeId,
+        },
+      },
+      select: { fuelTypeId: true },
+    });
+    if (!admitted) throw invalid('El combustible seleccionado no está habilitado para este vehículo.');
+  }
+}
+
+async function resolveFuelOdometerTime(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  vehicleId: string,
+  operationDate: Date,
+  occurredAt: Date | null | undefined,
+  movementId: string,
+  existingLog?: { vehicleId: string; occurredAt: Date } | null,
+) {
+  if (occurredAt) return occurredAt;
+  const { start, end, midday } = boliviaDayBounds(operationDate);
+  if (
+    existingLog &&
+    existingLog.vehicleId === vehicleId &&
+    existingLog.occurredAt >= start &&
+    existingLog.occurredAt < end
+  ) {
+    return existingLog.occurredAt;
+  }
+  const latestOnDay = await tx.vehicleOdometerLog.findFirst({
+    where: {
+      companyId,
+      vehicleId,
+      voidedAt: null,
+      occurredAt: { gte: start, lt: end },
+      NOT: { sourceMovementId: movementId },
+    },
+    orderBy: { occurredAt: 'desc' },
+    select: { occurredAt: true },
+  });
+  if (!latestOnDay || latestOnDay.occurredAt < midday) return midday;
+  const candidate = new Date(latestOnDay.occurredAt.getTime() + 1000);
+  if (candidate < end) return candidate;
+  throw conflict('No hay un instante disponible para registrar otra lectura de kilometraje en esa fecha.');
+}
+
+async function validateFuelOdometerBounds(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  vehicleId: string,
+  km: number,
+  targetTime: Date,
+  movementId: string,
+) {
+  const baseWhere: Prisma.VehicleOdometerLogWhereInput = {
+    companyId,
+    vehicleId,
+    voidedAt: null,
+    NOT: { sourceMovementId: movementId },
+  };
+  const before = await tx.vehicleOdometerLog.findFirst({
+    where: { ...baseWhere, occurredAt: { lte: targetTime } },
+    orderBy: { occurredAt: 'desc' },
+    select: { km: true, occurredAt: true },
+  });
+  const after = await tx.vehicleOdometerLog.findFirst({
+    where: { ...baseWhere, occurredAt: { gt: targetTime } },
+    orderBy: { occurredAt: 'asc' },
+    select: { km: true, occurredAt: true },
+  });
+  if (before?.occurredAt.getTime() === targetTime.getTime()) {
+    throw conflict('Ya existe una lectura de kilometraje en ese instante.');
+  }
+  if ((before && km < before.km) || (after && km > after.km)) {
+    throw invalid('El kilometraje debe estar entre las lecturas anterior y posterior del vehículo.');
   }
 }
 
@@ -243,13 +394,14 @@ async function audit(
 async function recordSyncChange(
   tx: Prisma.TransactionClient,
   companyId: string,
-  movementId: string,
+  entityType: 'financial-movements' | 'vehicles',
+  entityId: string,
 ) {
   await tx.syncChange.create({
     data: {
       companyId,
-      entityType: 'financial-movements',
-      entityId: movementId,
+      entityType,
+      entityId,
       operation: 'UPSERT',
     },
   });
@@ -293,7 +445,20 @@ async function createInTransaction(
   await checkReferences(tx, actor, input, manager);
   await checkIncomeRules(tx, actor, input);
 
-  const row = await tx.financialMovement.create({
+  let odometerTime: Date | undefined;
+  if (input.fuel && input.vehicleId) {
+    odometerTime = await resolveFuelOdometerTime(
+      tx,
+      actor.companyId,
+      input.vehicleId,
+      input.operationDate,
+      input.occurredAt,
+      input.id,
+    );
+    await validateFuelOdometerBounds(tx, actor.companyId, input.vehicleId, input.fuel.odometerKm, odometerTime, input.id);
+  }
+
+  await tx.financialMovement.create({
     data: {
       id: input.id,
       companyId: actor.companyId,
@@ -311,11 +476,44 @@ async function createInTransaction(
       createdBy: actor.userId,
       creationHash: hash,
     },
+  });
+
+  if (input.fuel) {
+    await tx.fuelRecord.create({
+      data: {
+        companyId: actor.companyId,
+        movementId: input.id,
+        fuelTypeId: input.fuel.fuelTypeId,
+        quantity: input.fuel.quantity,
+        unitPrice: input.fuel.unitPrice,
+        odometerKm: input.fuel.odometerKm,
+        fullTank: input.fuel.fullTank,
+        station: input.fuel.station ?? null,
+      },
+    });
+  }
+
+  if (input.fuel && input.vehicleId && odometerTime) {
+    await tx.vehicleOdometerLog.create({
+      data: {
+        companyId: actor.companyId,
+        vehicleId: input.vehicleId,
+        km: input.fuel.odometerKm,
+        occurredAt: odometerTime,
+        createdBy: actor.userId,
+        sourceMovementId: input.id,
+      },
+    });
+    await recordSyncChange(tx, actor.companyId, 'vehicles', input.vehicleId);
+  }
+
+  const row = await tx.financialMovement.findUniqueOrThrow({
+    where: { companyId_id: { companyId: actor.companyId, id: input.id } },
     include: movementView,
   });
   const result = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_CREATED', row.id, requestId, null, result);
-  await recordSyncChange(tx, actor.companyId, row.id);
+  await recordSyncChange(tx, actor.companyId, 'financial-movements', row.id);
   return { row: result, created: true };
 }
 
@@ -333,6 +531,16 @@ function commandFrom(row: MovementView) {
     reference: row.reference,
     operationDate: dateOnly(row.operationDate),
     occurredAt: row.occurredAt?.toISOString() ?? null,
+    fuel: row.fuelRecord
+      ? {
+        fuelTypeId: row.fuelRecord.fuelType.id,
+        quantity: row.fuelRecord.quantity.toFixed(4),
+        unitPrice: row.fuelRecord.unitPrice.toFixed(4),
+        odometerKm: row.fuelRecord.odometerKm,
+        fullTank: row.fuelRecord.fullTank,
+        station: row.fuelRecord.station,
+      }
+      : null,
   };
 }
 
@@ -346,6 +554,15 @@ function inputChanges(input: PatchMovement) {
       values[key] = dateOnly(value);
     } else if (key === 'occurredAt' && value instanceof Date) {
       values[key] = value.toISOString();
+    } else if (key === 'fuel' && input.fuel) {
+      values[key] = {
+        fuelTypeId: input.fuel.fuelTypeId,
+        quantity: input.fuel.quantity.toFixed(4),
+        unitPrice: input.fuel.unitPrice.toFixed(4),
+        odometerKm: input.fuel.odometerKm,
+        fullTank: input.fuel.fullTank,
+        station: input.fuel.station ?? null,
+      };
     } else {
       values[key] = value;
     }
@@ -381,10 +598,31 @@ async function updateInTransaction(
     ...inputChanges(input),
     id,
   });
-  await checkReferences(tx, actor, candidate, true);
+  await checkReferences(tx, actor, candidate, true, previous.fuelRecord?.fuelType.id);
   await checkIncomeRules(tx, actor, candidate, id);
 
-  const row = await tx.financialMovement.update({
+  const activeOdometer = await tx.vehicleOdometerLog.findFirst({
+    where: { companyId: actor.companyId, sourceMovementId: id, voidedAt: null },
+    select: { id: true, vehicleId: true, km: true, occurredAt: true },
+  });
+
+  let nextOdometerTime: Date | undefined;
+  if (candidate.fuel && candidate.vehicleId) {
+    nextOdometerTime = await resolveFuelOdometerTime(
+      tx,
+      actor.companyId,
+      candidate.vehicleId,
+      candidate.operationDate,
+      candidate.occurredAt,
+      id,
+      activeOdometer,
+    );
+    await validateFuelOdometerBounds(tx, actor.companyId, candidate.vehicleId, candidate.fuel.odometerKm, nextOdometerTime, id);
+  }
+
+  const now = new Date();
+  const affectedVehicles = new Set<string>();
+  await tx.financialMovement.update({
     where: { companyId_id: { companyId: actor.companyId, id } },
     data: {
       type: candidate.type,
@@ -401,12 +639,81 @@ async function updateInTransaction(
       updatedBy: actor.userId,
       version: { increment: 1 },
     },
+  });
+
+  if (candidate.fuel && candidate.vehicleId && nextOdometerTime) {
+    await tx.fuelRecord.upsert({
+      where: { companyId_movementId: { companyId: actor.companyId, movementId: id } },
+      create: {
+        companyId: actor.companyId,
+        movementId: id,
+        fuelTypeId: candidate.fuel.fuelTypeId,
+        quantity: candidate.fuel.quantity,
+        unitPrice: candidate.fuel.unitPrice,
+        odometerKm: candidate.fuel.odometerKm,
+        fullTank: candidate.fuel.fullTank,
+        station: candidate.fuel.station ?? null,
+      },
+      update: {
+        fuelTypeId: candidate.fuel.fuelTypeId,
+        quantity: candidate.fuel.quantity,
+        unitPrice: candidate.fuel.unitPrice,
+        odometerKm: candidate.fuel.odometerKm,
+        fullTank: candidate.fuel.fullTank,
+        station: candidate.fuel.station ?? null,
+      },
+    });
+    const odometerChanged = !activeOdometer ||
+      activeOdometer.vehicleId !== candidate.vehicleId ||
+      activeOdometer.km !== candidate.fuel.odometerKm ||
+      activeOdometer.occurredAt.getTime() !== nextOdometerTime.getTime();
+    if (odometerChanged) {
+      if (activeOdometer) {
+        await tx.vehicleOdometerLog.update({
+          where: { id: activeOdometer.id },
+          data: { voidedAt: now },
+        });
+        affectedVehicles.add(activeOdometer.vehicleId);
+      }
+      await tx.vehicleOdometerLog.create({
+        data: {
+          companyId: actor.companyId,
+          vehicleId: candidate.vehicleId,
+          km: candidate.fuel.odometerKm,
+          occurredAt: nextOdometerTime,
+          createdBy: actor.userId,
+          sourceMovementId: id,
+        },
+      });
+      affectedVehicles.add(candidate.vehicleId);
+    }
+  } else {
+    if (previous.fuelRecord) {
+      await tx.fuelRecord.delete({
+        where: { companyId_movementId: { companyId: actor.companyId, movementId: id } },
+      });
+    }
+    if (activeOdometer) {
+      await tx.vehicleOdometerLog.update({
+        where: { id: activeOdometer.id },
+        data: { voidedAt: now },
+      });
+      affectedVehicles.add(activeOdometer.vehicleId);
+    }
+  }
+
+  for (const vehicleId of affectedVehicles) {
+    await recordSyncChange(tx, actor.companyId, 'vehicles', vehicleId);
+  }
+
+  const row = await tx.financialMovement.findUniqueOrThrow({
+    where: { companyId_id: { companyId: actor.companyId, id } },
     include: movementView,
   });
   const before = movementJson(previous);
   const after = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_UPDATED', id, requestId, before, after, input.reason);
-  await recordSyncChange(tx, actor.companyId, id);
+  await recordSyncChange(tx, actor.companyId, 'financial-movements', id);
   return after;
 }
 
@@ -439,10 +746,18 @@ async function voidInTransaction(
     },
     include: movementView,
   });
+  const voidedOdometer = await tx.vehicleOdometerLog.updateMany({
+    where: { companyId: actor.companyId, sourceMovementId: id, voidedAt: null },
+    data: { voidedAt: now },
+  });
+  if (voidedOdometer.count > 0 && previous.vehicleId) {
+    await recordSyncChange(tx, actor.companyId, 'vehicles', previous.vehicleId);
+  }
+
   const before = movementJson(previous);
   const after = movementJson(row);
   await audit(tx, actor, 'MOVEMENT_VOIDED', id, requestId, before, after, input.reason);
-  await recordSyncChange(tx, actor.companyId, id);
+  await recordSyncChange(tx, actor.companyId, 'financial-movements', id);
   return after;
 }
 
@@ -502,6 +817,73 @@ export function createMovementService(db: PrismaClient) {
         include: movementView,
       });
       return rows.map(movementJson);
+    },
+
+    async listFuelRecords(actor: Actor, filters: FuelRecordFilters) {
+      const all = await canReadAll(db, actor);
+      if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) throw denied();
+      const where: Prisma.FinancialMovementWhereInput = {
+        ...(all ? { companyId: actor.companyId } : ownScope(actor)),
+        status: filters.status ?? 'ACTIVE',
+        vehicleId: filters.vehicleId,
+        operationDate: filters.from || filters.to
+          ? { gte: filters.from, lte: filters.to }
+          : undefined,
+        id: filters.cursor ? { gt: filters.cursor } : undefined,
+        fuelRecord: filters.fuelTypeId
+          ? { is: { fuelTypeId: filters.fuelTypeId } }
+          : { isNot: null },
+      };
+      const rows = await db.financialMovement.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        take: filters.limit + 1,
+        include: {
+          ...movementView,
+          vehicle: { select: { id: true, code: true, plate: true, _count: { select: { fuelTypes: true } } } },
+          odometerLogs: {
+            where: { voidedAt: null },
+            orderBy: { occurredAt: 'desc' },
+            take: 1,
+            select: { occurredAt: true, km: true },
+          },
+        },
+      });
+
+      return Promise.all(rows.map(async (row) => {
+        const base = movementJson(row);
+        const activeLog = row.odometerLogs[0];
+        const dualFuel = (row.vehicle?._count.fuelTypes ?? 0) > 1;
+        let distanceKm: number | null = null;
+        let costPerKm: string | null = null;
+
+        if (row.status === 'ACTIVE' && row.vehicleId && row.fuelRecord && activeLog) {
+          const prior = await db.vehicleOdometerLog.findFirst({
+            where: {
+              companyId: actor.companyId,
+              vehicleId: row.vehicleId,
+              voidedAt: null,
+              occurredAt: { lt: activeLog.occurredAt },
+            },
+            orderBy: { occurredAt: 'desc' },
+            select: { km: true },
+          });
+          if (prior && row.fuelRecord.odometerKm > prior.km) {
+            distanceKm = row.fuelRecord.odometerKm - prior.km;
+            if (!dualFuel) {
+              costPerKm = row.amount.div(distanceKm).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toFixed(4);
+            }
+          }
+        }
+
+        return {
+          ...base,
+          vehicle: row.vehicle ? { id: row.vehicle.id, code: row.vehicle.code, plate: row.vehicle.plate } : null,
+          dualFuel,
+          distanceKm,
+          costPerKm,
+        };
+      }));
     },
 
     async detail(actor: Actor, id: string) {

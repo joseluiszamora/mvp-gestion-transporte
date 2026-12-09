@@ -33,6 +33,7 @@ model Company {
   financialCategories  FinancialCategory[]
   financialMovements   FinancialMovement[]
   financialAttachments FinancialMovementAttachment[]
+  fuelRecords          FuelRecord[]
 
   vehicles Vehicle[]
 
@@ -299,7 +300,8 @@ model FuelType {
   unitId    String        @map("unit_id") @db.Uuid
   unit      UnitOfMeasure @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  vehicles VehicleFuelType[]
+  vehicles    VehicleFuelType[]
+  fuelRecords FuelRecord[]
 
   @@unique([companyId, id])
   @@index([companyId, active, id])
@@ -363,6 +365,8 @@ model FinancialMovement {
   createdAt       DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime                      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   attachments     FinancialMovementAttachment[]
+  fuelRecord      FuelRecord?
+  odometerLogs    VehicleOdometerLog[]
 
   company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicle       Vehicle?          @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -397,6 +401,28 @@ model FinancialMovementAttachment {
   @@unique([companyId, id])
   @@index([companyId, movementId, createdAt, id])
   @@map("financial_movement_attachments")
+}
+
+model FuelRecord {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  movementId String   @map("movement_id") @db.Uuid
+  fuelTypeId String   @map("fuel_type_id") @db.Uuid
+  quantity   Decimal  @db.Decimal(14, 4)
+  unitPrice  Decimal  @map("unit_price") @db.Decimal(14, 4)
+  odometerKm Int      @map("odometer_km")
+  fullTank   Boolean  @default(false) @map("full_tank")
+  station    String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movement FinancialMovement @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  fuelType FuelType          @relation(fields: [companyId, fuelTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, movementId])
+  @@index([companyId, fuelTypeId])
+  @@map("fuel_records")
 }
 
 enum VehicleStatus {
@@ -516,19 +542,22 @@ model VehiclePhoto {
 }
 
 model VehicleOdometerLog {
-  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId  String      @map("company_id") @db.Uuid
-  vehicleId  String      @map("vehicle_id") @db.Uuid
-  km         Int
-  occurredAt DateTime    @map("occurred_at") @db.Timestamptz(3)
-  createdBy  String      @map("created_by") @db.Uuid
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  voidedAt   DateTime?   @map("voided_at") @db.Timestamptz(3)
-  vehicle    Vehicle     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  author     CompanyUser @relation(fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String             @map("company_id") @db.Uuid
+  vehicleId        String             @map("vehicle_id") @db.Uuid
+  km               Int
+  occurredAt       DateTime           @map("occurred_at") @db.Timestamptz(3)
+  createdBy        String             @map("created_by") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  voidedAt         DateTime?          @map("voided_at") @db.Timestamptz(3)
+  sourceMovementId String?            @map("source_movement_id") @db.Uuid
+  vehicle          Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  author           CompanyUser        @relation(fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  sourceMovement   FinancialMovement? @relation(fields: [companyId, sourceMovementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, vehicleId, occurredAt])
   @@index([companyId, createdBy])
+  @@index([companyId, sourceMovementId])
   @@map("vehicle_odometer_logs")
 }
 

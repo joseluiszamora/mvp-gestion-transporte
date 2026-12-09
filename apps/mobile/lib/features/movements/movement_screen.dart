@@ -207,12 +207,18 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
   late final TextEditingController _amount;
   late final TextEditingController _description;
   late final TextEditingController _reference;
+  late final TextEditingController _fuelQuantity;
+  late final TextEditingController _fuelUnitPrice;
+  late final TextEditingController _fuelOdometerKm;
+  late final TextEditingController _fuelStation;
   late String _type;
   late String? _incomeMode;
   late String? _categoryId;
   late String? _paymentMethodId;
   late String? _supplierId;
   late String? _vehicleId;
+  late String? _fuelTypeId;
+  late bool _fuelFullTank;
   late String _operationDate;
   MovementAttachmentInput? _attachment;
   bool _preserveAttachment = true;
@@ -226,22 +232,67 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
         (row) =>
             row['type'] == _type &&
             row['active'] != false &&
-            (row['kind'] == null || row['kind'] == 'GENERAL'),
+            (row['kind'] == null ||
+                row['kind'] == 'GENERAL' ||
+                row['kind'] == 'FUEL'),
       )
       .toList();
+  Json? get _selectedCategory {
+    for (final row in _availableCategories) {
+      if (row['id'] == _categoryId) return row;
+    }
+    return null;
+  }
+  bool get _isFuel => _type == 'EXPENSE' && _selectedCategory?['kind'] == 'FUEL';
   List<Json> get _availableVehicles =>
       widget.vehicles.where((row) => row['status'] == 'ACTIVE').toList();
+  Json? get _selectedVehicle {
+    for (final row in _availableVehicles) {
+      if (row['id'] == _vehicleId) return row;
+    }
+    return null;
+  }
+  List<Json> get _vehicleFuelTypes {
+    final raw = _selectedVehicle?['fuelTypes'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Json>()
+        .where((row) => row['active'] != false)
+        .toList();
+  }
+  String get _selectedFuelUnitCode {
+    for (final row in _vehicleFuelTypes) {
+      if (row['id'] == _fuelTypeId) {
+        final unit = row['unit'];
+        if (unit is Json && unit['code'] is String) {
+          return unit['code'] as String;
+        }
+      }
+    }
+    return 'unidad';
+  }
+
+  void _syncFuelAmount() {
+    if (!_isFuel) return;
+    final total = calculateFuelAmount(_fuelQuantity.text, _fuelUnitPrice.text);
+    _amount.text = total ?? '';
+  }
 
   @override
   void initState() {
     super.initState();
     final payload = widget.editing?.payload ?? const <String, dynamic>{};
+    final fuel = payload['fuel'] is Json
+        ? payload['fuel'] as Json
+        : const <String, dynamic>{};
     _type = payload['type'] as String? ?? 'EXPENSE';
     _incomeMode = payload['incomeMode'] as String? ?? 'SERVICE';
     _categoryId = payload['categoryId'] as String?;
     _paymentMethodId = payload['paymentMethodId'] as String?;
     _supplierId = payload['supplierId'] as String?;
     _vehicleId = payload['vehicleId'] as String?;
+    _fuelTypeId = fuel['fuelTypeId'] as String?;
+    _fuelFullTank = fuel['fullTank'] == true;
     _operationDate = payload['operationDate'] as String? ?? _laPazToday();
     _amount = TextEditingController(text: payload['amount'] as String? ?? '');
     _description = TextEditingController(
@@ -250,6 +301,18 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     _reference = TextEditingController(
       text: payload['reference'] as String? ?? '',
     );
+    _fuelQuantity = TextEditingController(
+      text: fuel['quantity'] as String? ?? '',
+    );
+    _fuelUnitPrice = TextEditingController(
+      text: fuel['unitPrice'] as String? ?? '',
+    );
+    _fuelOdometerKm = TextEditingController(
+      text: fuel['odometerKm']?.toString() ?? '',
+    );
+    _fuelStation = TextEditingController(
+      text: fuel['station'] as String? ?? '',
+    );
   }
 
   @override
@@ -257,6 +320,10 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     _amount.dispose();
     _description.dispose();
     _reference.dispose();
+    _fuelQuantity.dispose();
+    _fuelUnitPrice.dispose();
+    _fuelOdometerKm.dispose();
+    _fuelStation.dispose();
     super.dispose();
   }
 
@@ -337,7 +404,10 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
                   .toList(),
               onChanged: _busy
                   ? null
-                  : (value) => setState(() => _categoryId = value),
+                  : (value) => setState(() {
+                      _categoryId = value;
+                      if (_isFuel) _syncFuelAmount();
+                    }),
               validator: (value) =>
                   value == null ? 'Selecciona una categoría.' : null,
             ),
@@ -362,17 +432,17 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              key: ValueKey('vehicle-$_type-${widget.requireVehicle}'),
+              key: ValueKey('vehicle-$_type-$_isFuel-${widget.requireVehicle}'),
               initialValue: _availableVehicles.any((row) => row['id'] == _vehicleId)
                   ? _vehicleId
                   : null,
               decoration: InputDecoration(
-                labelText: _type == 'INCOME' || widget.requireVehicle
+                labelText: _type == 'INCOME' || _isFuel || widget.requireVehicle
                     ? 'Vehículo'
                     : 'Vehículo (opcional)',
               ),
               items: [
-                if (_type == 'EXPENSE' && !widget.requireVehicle)
+                if (_type == 'EXPENSE' && !_isFuel && !widget.requireVehicle)
                   const DropdownMenuItem<String>(
                     value: null,
                     child: Text('Sin vehículo'),
@@ -386,12 +456,113 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
               ],
               onChanged: _busy
                   ? null
-                  : (value) => setState(() => _vehicleId = value),
+                  : (value) => setState(() {
+                      _vehicleId = value;
+                      if (!_vehicleFuelTypes.any(
+                        (row) => row['id'] == _fuelTypeId,
+                      )) {
+                        _fuelTypeId = _vehicleFuelTypes.isEmpty
+                            ? null
+                            : _vehicleFuelTypes.first['id'] as String?;
+                      }
+                    }),
               validator: (value) =>
-                  (_type == 'INCOME' || widget.requireVehicle) && value == null
+                  (_type == 'INCOME' || _isFuel || widget.requireVehicle) &&
+                      value == null
                   ? 'Selecciona el vehículo.'
                   : null,
             ),
+            if (_isFuel) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('fuel-$_vehicleId'),
+                initialValue: _vehicleFuelTypes.any(
+                  (row) => row['id'] == _fuelTypeId,
+                )
+                    ? _fuelTypeId
+                    : null,
+                decoration: const InputDecoration(labelText: 'Combustible'),
+                items: _vehicleFuelTypes
+                    .map(
+                      (row) => DropdownMenuItem<String>(
+                        value: row['id'] as String,
+                        child: Text(
+                          '${row['name']} (${(row['unit'] as Json?)?['code'] ?? ''})',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _fuelTypeId = value),
+                validator: (value) =>
+                    value == null ? 'Selecciona un combustible del vehículo.' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _fuelQuantity,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Cantidad ($_selectedFuelUnitCode)',
+                  helperText: 'Hasta cuatro decimales.',
+                ),
+                onChanged: (_) => setState(_syncFuelAmount),
+                validator: (value) => normalizeDecimal4(value ?? '') == null
+                    ? 'Ingresa una cantidad mayor que cero (hasta 4 decimales).'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _fuelUnitPrice,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Precio unitario',
+                  prefixText: 'Bs ',
+                  helperText: 'Hasta cuatro decimales.',
+                ),
+                onChanged: (_) => setState(_syncFuelAmount),
+                validator: (value) => normalizeDecimal4(value ?? '') == null
+                    ? 'Ingresa un precio unitario mayor que cero (hasta 4 decimales).'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _fuelOdometerKm,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Kilometraje',
+                  suffixText: 'km',
+                  helperText: _selectedVehicle?['latestOdometer'] is Json
+                      ? 'Última lectura: ${(_selectedVehicle!['latestOdometer'] as Json)['km']} km.'
+                      : 'Entero mayor o igual a cero.',
+                ),
+                validator: (value) {
+                  final parsed = int.tryParse((value ?? '').trim());
+                  return parsed == null || parsed < 0
+                      ? 'Ingresa un kilometraje entero válido.'
+                      : null;
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tanque lleno'),
+                value: _fuelFullTank,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _fuelFullTank = value),
+              ),
+              TextFormField(
+                controller: _fuelStation,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Estación (opcional)',
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (_type == 'EXPENSE')
               DropdownButtonFormField<String>(
@@ -419,13 +590,16 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
               ),
             TextFormField(
               controller: _amount,
+              readOnly: _isFuel,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Importe',
                 prefixText: 'Bs ',
-                helperText: 'Usa hasta dos decimales.',
+                helperText: _isFuel
+                    ? 'Calculado exactamente (cantidad × precio, half-up).'
+                    : 'Usa hasta dos decimales.',
               ),
               validator: (value) => normalizeMovementAmount(value ?? '') == null
                   ? 'Ingresa un importe mayor que cero con hasta dos decimales.'
@@ -582,8 +756,32 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
       );
       return;
     }
-    final normalized = normalizeMovementAmount(_amount.text);
-    if (normalized == null || _categoryId == null || _paymentMethodId == null) {
+    Json? fuelPayload;
+    var finalAmount = normalizeMovementAmount(_amount.text);
+    if (_isFuel) {
+      final q = normalizeDecimal4(_fuelQuantity.text);
+      final p = normalizeDecimal4(_fuelUnitPrice.text);
+      final total = calculateFuelAmount(_fuelQuantity.text, _fuelUnitPrice.text);
+      final km = int.tryParse(_fuelOdometerKm.text.trim());
+      if (q == null || p == null || total == null || km == null || km < 0 || _fuelTypeId == null) {
+        setState(
+          () => _error = 'Completa combustible, cantidad, precio unitario y kilometraje válidos.',
+        );
+        return;
+      }
+      finalAmount = total;
+      fuelPayload = {
+        'fuelTypeId': _fuelTypeId,
+        'quantity': q,
+        'unitPrice': p,
+        'odometerKm': km,
+        'fullTank': _fuelFullTank,
+        'station': _fuelStation.text.trim().isEmpty
+            ? null
+            : _fuelStation.text.trim(),
+      };
+    }
+    if (finalAmount == null || _categoryId == null || _paymentMethodId == null) {
       return;
     }
     setState(() {
@@ -599,7 +797,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
         'categoryId': _categoryId,
         'paymentMethodId': _paymentMethodId,
         'supplierId': _supplierId,
-        'amount': normalized,
+        'amount': finalAmount,
         'description': _description.text.trim().isEmpty
             ? null
             : _description.text.trim(),
@@ -607,6 +805,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             ? null
             : _reference.text.trim(),
         'operationDate': _operationDate,
+        'fuel': ?fuelPayload,
       },
       attachment: _attachment,
       preserveAttachment: _preserveAttachment,
@@ -726,6 +925,11 @@ class _MovementCard extends StatelessWidget {
               const Text('Modalidad: jornada diaria'),
             if (movement['incomeMode'] == 'SERVICE')
               const Text('Modalidad: por servicio'),
+            if (movement['fuel'] case final Json fuel) ...[
+              Text(_fuelSummary(fuel, vehicles, movement['vehicleId'])),
+              if (fuel['station'] case final String station when station.isNotEmpty)
+                Text('Estación: $station'),
+            ],
             Text(
               'Fecha: ${_displayDate(movement['operationDate'] as String? ?? '')}',
             ),
@@ -769,6 +973,38 @@ class _MovementCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _fuelSummary(Json fuel, List<Json> vehicles, dynamic vehicleId) {
+    String? fuelName;
+    String? unitCode;
+    final nested = fuel['fuelType'];
+    if (nested is Json) {
+      fuelName = nested['name'] as String?;
+      final unit = nested['unit'];
+      if (unit is Json) unitCode = unit['code'] as String?;
+    } else if (fuel['fuelTypeId'] is String) {
+      for (final vehicle in vehicles) {
+        if (vehicleId != null && vehicle['id'] != vehicleId) continue;
+        final fuels = vehicle['fuelTypes'];
+        if (fuels is! List) continue;
+        for (final entry in fuels.whereType<Json>()) {
+          if (entry['id'] == fuel['fuelTypeId']) {
+            fuelName = entry['name'] as String?;
+            final unit = entry['unit'];
+            if (unit is Json) unitCode = unit['code'] as String?;
+            break;
+          }
+        }
+      }
+    }
+    final label = fuelName ?? 'Combustible';
+    final unit = unitCode != null && unitCode.isNotEmpty ? ' $unitCode' : '';
+    final qty = fuel['quantity'] ?? '';
+    final price = fuel['unitPrice'] ?? '';
+    final km = fuel['odometerKm'];
+    final tank = fuel['fullTank'] == true ? ' · Tanque lleno' : '';
+    return '$label: $qty$unit × Bs $price · $km km$tank';
   }
 
   String? _vehicleLabel(dynamic nested, List<Json> rows, dynamic id) {
@@ -852,6 +1088,42 @@ String? normalizeMovementAmount(String value) {
   if (RegExp(r'^0(?:\.0{1,2})?$').hasMatch(normalized)) return null;
   final parts = normalized.split('.');
   return '${parts.first}.${(parts.length == 1 ? '' : parts[1]).padRight(2, '0')}';
+}
+
+BigInt? _parseScaled4(String value) {
+  final normalized = value.trim().replaceAll(',', '.');
+  if (!RegExp(r'^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$')
+      .hasMatch(normalized)) {
+    return null;
+  }
+  final parts = normalized.split('.');
+  final whole = BigInt.parse(parts.first);
+  final frac = BigInt.parse(
+    (parts.length == 1 ? '' : parts[1]).padRight(4, '0'),
+  );
+  final scaled = whole * BigInt.from(10000) + frac;
+  return scaled > BigInt.zero ? scaled : null;
+}
+
+String? normalizeDecimal4(String value) {
+  final scaled = _parseScaled4(value);
+  if (scaled == null) return null;
+  final scale = BigInt.from(10000);
+  final whole = scaled ~/ scale;
+  final frac = (scaled % scale).toString().padLeft(4, '0');
+  return '$whole.$frac';
+}
+
+String? calculateFuelAmount(String quantity, String unitPrice) {
+  final q = _parseScaled4(quantity);
+  final p = _parseScaled4(unitPrice);
+  if (q == null || p == null) return null;
+  final cents = (q * p + BigInt.from(500000)) ~/ BigInt.from(1000000);
+  if (cents <= BigInt.zero) return null;
+  final hundred = BigInt.from(100);
+  final whole = cents ~/ hundred;
+  final frac = (cents % hundred).toString().padLeft(2, '0');
+  return '$whole.$frac';
 }
 
 String _laPazToday() {

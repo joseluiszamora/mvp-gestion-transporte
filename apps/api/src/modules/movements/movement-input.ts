@@ -8,6 +8,15 @@ const money = z.string()
   .refine((value) => new Prisma.Decimal(value).gt(0), 'El importe debe ser mayor que cero.')
   .transform((value) => new Prisma.Decimal(value));
 
+const positiveDecimal4 = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/)
+  .refine((value) => new Prisma.Decimal(value).gt(0), 'El valor debe ser mayor que cero.')
+  .transform((value) => new Prisma.Decimal(value));
+
+export function fuelTotalAmount(quantity: Prisma.Decimal, unitPrice: Prisma.Decimal) {
+  return quantity.mul(unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
 export const financialType = z.enum(['INCOME', 'EXPENSE']);
 export const incomeMode = z.enum(['SERVICE', 'DAILY']);
 export const movementStatus = z.enum(['ACTIVE', 'VOIDED']);
@@ -23,6 +32,15 @@ const occurredAt = z.iso.datetime({ offset: true })
   .refine((value) => Number.isFinite(Date.parse(value)))
   .transform((value) => new Date(value));
 
+export const fuelInput = z.strictObject({
+  fuelTypeId: uuid,
+  quantity: positiveDecimal4,
+  unitPrice: positiveDecimal4,
+  odometerKm: z.number().int().min(0).max(2_000_000_000),
+  fullTank: z.boolean().default(false),
+  station: z.string().trim().min(1).max(120).nullable().optional(),
+});
+
 const movementFields = {
   type: financialType,
   incomeMode: incomeMode.nullable().optional(),
@@ -35,10 +53,17 @@ const movementFields = {
   reference: z.string().trim().min(1).max(120).nullable().optional(),
   operationDate: businessDate,
   occurredAt: occurredAt.nullable().optional(),
+  fuel: fuelInput.nullable().optional(),
 };
 
 function validateBusinessRules(
-  value: { type: 'INCOME' | 'EXPENSE'; incomeMode?: 'SERVICE' | 'DAILY' | null; vehicleId?: string | null },
+  value: {
+    type: 'INCOME' | 'EXPENSE';
+    incomeMode?: 'SERVICE' | 'DAILY' | null;
+    vehicleId?: string | null;
+    amount: Prisma.Decimal;
+    fuel?: z.output<typeof fuelInput> | null;
+  },
   context: z.RefinementCtx,
 ) {
   if (value.type === 'INCOME' && (!value.incomeMode || !value.vehicleId)) {
@@ -46,6 +71,22 @@ function validateBusinessRules(
   }
   if (value.type === 'EXPENSE' && value.incomeMode != null) {
     context.addIssue({ code: 'custom', message: 'Un egreso no admite modalidad de ingreso.', path: ['incomeMode'] });
+  }
+  if (value.fuel != null) {
+    if (value.type !== 'EXPENSE') {
+      context.addIssue({ code: 'custom', message: 'El detalle de combustible solo aplica a egresos.', path: ['fuel'] });
+    }
+    if (!value.vehicleId) {
+      context.addIssue({ code: 'custom', message: 'Una carga de combustible requiere seleccionar un vehículo.', path: ['vehicleId'] });
+    }
+    const expected = fuelTotalAmount(value.fuel.quantity, value.fuel.unitPrice);
+    if (!expected.equals(value.amount)) {
+      context.addIssue({
+        code: 'custom',
+        message: `El importe debe coincidir con cantidad × precio unitario (${expected.toFixed(2)}).`,
+        path: ['amount'],
+      });
+    }
   }
 }
 
@@ -64,6 +105,7 @@ export const patchMovement = z.strictObject({
   reference: z.string().trim().min(1).max(120).nullable().optional(),
   operationDate: businessDate.optional(),
   occurredAt: occurredAt.nullable().optional(),
+  fuel: fuelInput.nullable().optional(),
   expectedVersion: z.number().int().min(1),
   reason: z.string().trim().min(3).max(500),
 }).refine((value) => Object.keys(value).some((key) => key !== 'expectedVersion' && key !== 'reason'), {
@@ -89,6 +131,20 @@ export const movementFilters = z.strictObject({
   message: 'El rango de fechas es inválido.',
 });
 
+export const fuelRecordFilters = z.strictObject({
+  limit: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.number().int().min(1).max(100)).default(25),
+  cursor: uuid.optional(),
+  status: movementStatus.optional(),
+  from: businessDate.optional(),
+  to: businessDate.optional(),
+  vehicleId: uuid.optional(),
+  fuelTypeId: uuid.optional(),
+}).refine(({ from, to }) => !from || !to || from <= to, {
+  message: 'El rango de fechas es inválido.',
+});
+
 export type CreateMovement = z.output<typeof createMovement>;
 export type PatchMovement = z.output<typeof patchMovement>;
 export type MovementFilters = z.output<typeof movementFilters>;
+export type FuelRecordFilters = z.output<typeof fuelRecordFilters>;
+export type FuelInput = z.output<typeof fuelInput>;

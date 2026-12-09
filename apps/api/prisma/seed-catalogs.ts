@@ -15,7 +15,16 @@ const expenseNames = [
   'Crédito', 'Seguros', 'Impuestos', 'Viaje', 'Administración', 'Servicios', 'Otros',
 ];
 const paymentNames = ['Efectivo', 'QR', 'Transferencia', 'Tarjeta', 'Otros'];
-const units = [{ code: 'L', name: 'Litro' }, { code: 'UN', name: 'Unidad' }, { code: 'KG', name: 'Kilogramo' }];
+const units = [
+  { code: 'L', name: 'Litro' },
+  { code: 'M3', name: 'Metro cúbico' },
+  { code: 'UN', name: 'Unidad' },
+  { code: 'KG', name: 'Kilogramo' },
+];
+const fuels = [
+  { name: 'Gasolina', unitCode: 'L' },
+  { name: 'GNV', unitCode: 'M3' },
+];
 
 export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: string) {
   await tx.financialCategory.createMany({
@@ -44,5 +53,14 @@ export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: stri
   await tx.unitOfMeasure.createMany({
     skipDuplicates: true,
     data: units.map((unit) => ({ id: seedId(companyId, 'unit', unit.code), companyId, ...unit })),
+  });
+  await tx.fuelType.createMany({
+    skipDuplicates: true,
+    data: fuels.map((fuel) => ({
+      id: seedId(companyId, 'fuel', fuel.name),
+      companyId,
+      name: fuel.name,
+      unitId: seedId(companyId, 'unit', fuel.unitCode),
+    })),
   });
 }

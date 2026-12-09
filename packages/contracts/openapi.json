@@ -2966,39 +2966,180 @@
       "get": {
         "operationId": "listMovements",
         "summary": "Listar movimientos activos con filtros y alcance de sesión",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
-          { "name": "cursor", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["INCOME", "EXPENSE"] } },
-          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["ACTIVE", "VOIDED"] } },
-          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
-          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
-          { "name": "vehicleId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "categoryId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "paymentMethodId", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INCOME",
+                "EXPENSE"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "VOIDED"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "vehicleId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paymentMethodId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Página de movimientos autorizados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementPage" } } } },
-          "400": { "description": "Filtros inválidos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthError" } } } },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso de consulta requerido" }
+          "200": {
+            "description": "Página de movimientos autorizados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso de consulta requerido"
+          }
         }
       },
       "post": {
         "operationId": "createMovement",
         "summary": "Registrar un movimiento financiero idempotente",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/CsrfProtection" }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementCreate" } } } },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfProtection"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementCreate"
+              }
+            }
+          }
+        },
         "responses": {
-          "201": { "description": "Movimiento creado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
-          "200": { "description": "Reintento con el mismo ID y contenido", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
-          "400": { "description": "Solicitud inválida" },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso u origen rechazado" },
-          "409": { "description": "ID ya utilizado o regla de servicio/jornada en conflicto" },
-          "422": { "description": "Referencia o regla de negocio inválida" }
+          "200": {
+            "description": "Reintento con el mismo ID y contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Movimiento creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso u origen rechazado"
+          },
+          "409": {
+            "description": "ID ya utilizado o regla de servicio/jornada en conflicto"
+          },
+          "422": {
+            "description": "Referencia o regla de negocio inválida"
+          }
         }
       }
     },
@@ -3006,29 +3147,100 @@
       "get": {
         "operationId": "getMovement",
         "summary": "Consultar un movimiento dentro del alcance autorizado",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/MovementId" }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MovementId"
+          }
+        ],
         "responses": {
-          "200": { "description": "Movimiento", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso de consulta requerido" },
-          "404": { "description": "Movimiento fuera del alcance" }
+          "200": {
+            "description": "Movimiento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso de consulta requerido"
+          },
+          "404": {
+            "description": "Movimiento fuera del alcance"
+          }
         }
       },
       "patch": {
         "operationId": "updateMovement",
         "summary": "Corregir un movimiento con control de versión y auditoría",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/MovementId" }, { "$ref": "#/components/parameters/CsrfProtection" }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementPatch" } } } },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MovementId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfProtection"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementPatch"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "Movimiento corregido", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
-          "400": { "description": "Solicitud inválida" },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso u origen rechazado" },
-          "404": { "description": "Movimiento fuera del alcance" },
-          "409": { "description": "Versión obsoleta", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthError" } } } },
-          "422": { "description": "Referencia o regla de negocio inválida" }
+          "200": {
+            "description": "Movimiento corregido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso u origen rechazado"
+          },
+          "404": {
+            "description": "Movimiento fuera del alcance"
+          },
+          "409": {
+            "description": "Versión obsoleta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Referencia o regla de negocio inválida"
+          }
         }
       }
     },
@@ -3036,16 +3248,55 @@
       "post": {
         "operationId": "voidMovement",
         "summary": "Anular un movimiento sin borrar el historial",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/MovementId" }, { "$ref": "#/components/parameters/CsrfProtection" }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementVoid" } } } },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MovementId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfProtection"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementVoid"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "Movimiento anulado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Movement" } } } },
-          "400": { "description": "Solicitud inválida" },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso u origen rechazado" },
-          "404": { "description": "Movimiento fuera del alcance" },
-          "409": { "description": "Versión obsoleta o movimiento ya anulado" }
+          "200": {
+            "description": "Movimiento anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso u origen rechazado"
+          },
+          "404": {
+            "description": "Movimiento fuera del alcance"
+          },
+          "409": {
+            "description": "Versión obsoleta o movimiento ya anulado"
+          }
         }
       }
     },
@@ -3053,33 +3304,102 @@
       "post": {
         "operationId": "uploadMovementAttachment",
         "summary": "Adjuntar un comprobante privado a un movimiento",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-          { "$ref": "#/components/parameters/MovementId" },
-          { "$ref": "#/components/parameters/CsrfProtection" },
-          { "$ref": "#/components/parameters/MovementAttachmentId" }
+          {
+            "$ref": "#/components/parameters/MovementId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfProtection"
+          },
+          {
+            "$ref": "#/components/parameters/MovementAttachmentId"
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
-            "application/octet-stream": { "schema": { "type": "string", "format": "binary" } },
-            "application/pdf": { "schema": { "type": "string", "format": "binary" } },
-            "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
-            "image/png": { "schema": { "type": "string", "format": "binary" } },
-            "image/webp": { "schema": { "type": "string", "format": "binary" } }
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
           }
         },
         "responses": {
-          "201": { "description": "Comprobante guardado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementAttachment" } } } },
-          "200": { "description": "Reintento idéntico", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MovementAttachment" } } } },
-          "400": { "description": "Solicitud inválida" },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso u origen rechazado" },
-          "404": { "description": "Movimiento fuera del alcance" },
-          "409": { "description": "ID de comprobante reutilizado con otros datos" },
-          "413": { "description": "Comprobante superior a 10 MiB" },
-          "415": { "description": "Formato de archivo no admitido" },
-          "503": { "description": "Almacenamiento privado no disponible" }
+          "200": {
+            "description": "Reintento idéntico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementAttachment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Comprobante guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso u origen rechazado"
+          },
+          "404": {
+            "description": "Movimiento fuera del alcance"
+          },
+          "409": {
+            "description": "ID de comprobante reutilizado con otros datos"
+          },
+          "413": {
+            "description": "Comprobante superior a 10 MiB"
+          },
+          "415": {
+            "description": "Formato de archivo no admitido"
+          },
+          "503": {
+            "description": "Almacenamiento privado no disponible"
+          }
         }
       }
     },
@@ -3087,19 +3407,58 @@
       "get": {
         "operationId": "downloadMovementAttachment",
         "summary": "Descargar un comprobante dentro del alcance autorizado",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/AttachmentId" }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
         "responses": {
-          "200": { "description": "Contenido del comprobante", "content": {
-            "application/pdf": { "schema": { "type": "string", "format": "binary" } },
-            "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
-            "image/png": { "schema": { "type": "string", "format": "binary" } },
-            "image/webp": { "schema": { "type": "string", "format": "binary" } }
-          } },
-          "401": { "description": "Sesión no válida" },
-          "403": { "description": "Permiso de consulta requerido" },
-          "404": { "description": "Comprobante fuera del alcance" },
-          "503": { "description": "Contenido no disponible o checksum inválido" }
+          "200": {
+            "description": "Contenido del comprobante",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso de consulta requerido"
+          },
+          "404": {
+            "description": "Comprobante fuera del alcance"
+          },
+          "503": {
+            "description": "Contenido no disponible o checksum inválido"
+          }
         }
       }
     },
@@ -3217,6 +3576,100 @@
           }
         }
       }
+    },
+    "/fuel-records": {
+      "get": {
+        "operationId": "listFuelRecords",
+        "summary": "Listar proyecciones de cargas de combustible de la empresa o alcance del actor",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "VOIDED"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "vehicleId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fuelTypeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de cargas de combustible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelProjectionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos"
+          },
+          "401": {
+            "description": "Sesión no válida"
+          },
+          "403": {
+            "description": "Permiso insuficiente"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3225,26 +3678,37 @@
         "name": "id",
         "in": "path",
         "required": true,
-        "schema": { "type": "string", "format": "uuid" }
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       },
       "MovementAttachmentId": {
         "name": "X-Attachment-Id",
         "in": "header",
         "required": true,
         "description": "UUID estable para reintentar el mismo contenido.",
-        "schema": { "type": "string", "format": "uuid" }
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       },
       "AttachmentId": {
         "name": "id",
         "in": "path",
         "required": true,
-        "schema": { "type": "string", "format": "uuid" }
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       },
       "CsrfProtection": {
         "name": "X-CSRF-Protection",
         "in": "header",
         "required": true,
-        "schema": { "const": "1" }
+        "schema": {
+          "const": "1"
+        }
       }
     },
     "schemas": {
@@ -4215,8 +4679,12 @@
           },
           "photo": {
             "oneOf": [
-              { "$ref": "#/components/schemas/VehiclePhoto" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/VehiclePhoto"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "latestOdometer": {
@@ -4563,8 +5031,12 @@
           },
           "attachment": {
             "oneOf": [
-              { "$ref": "#/components/schemas/VehicleDocumentFile" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/VehicleDocumentFile"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "documentType": {
@@ -4681,98 +5153,503 @@
       },
       "Movement": {
         "type": "object",
-        "required": ["id", "type", "category", "paymentMethod", "amount", "operationDate", "status", "createdBy", "version", "attachments"],
+        "required": [
+          "id",
+          "type",
+          "category",
+          "paymentMethod",
+          "amount",
+          "operationDate",
+          "status",
+          "createdBy",
+          "version",
+          "attachments"
+        ],
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
-          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
-          "vehicle": { "type": ["object", "null"], "properties": { "id": { "type": "string", "format": "uuid" }, "code": { "type": "string" }, "plate": { "type": "string" } }, "required": ["id", "code", "plate"], "additionalProperties": false },
-          "category": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" }, "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] }, "kind": { "type": "string", "enum": ["GENERAL", "FUEL", "PART"] } }, "required": ["id", "name", "type", "kind"], "additionalProperties": false },
-          "paymentMethod": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
-          "supplier": { "type": ["object", "null"], "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }, "required": ["id", "name"], "additionalProperties": false },
-          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/MovementAttachment" } },
-          "amount": { "type": "string", "pattern": "^[0-9]{1,12}\\.[0-9]{2}$" },
-          "description": { "type": ["string", "null"], "maxLength": 500 },
-          "reference": { "type": ["string", "null"], "maxLength": 120 },
-          "operationDate": { "type": "string", "format": "date" },
-          "occurredAt": { "type": ["string", "null"], "format": "date-time" },
-          "status": { "type": "string", "enum": ["ACTIVE", "VOIDED"] },
-          "createdBy": { "type": "string", "format": "uuid" },
-          "updatedBy": { "type": ["string", "null"], "format": "uuid" },
-          "voidedBy": { "type": ["string", "null"], "format": "uuid" },
-          "voidedAt": { "type": ["string", "null"], "format": "date-time" },
-          "voidReason": { "type": ["string", "null"] },
-          "version": { "type": "integer", "minimum": 1 },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "incomeMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "SERVICE",
+              "DAILY",
+              null
+            ]
+          },
+          "vehicle": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "code": {
+                "type": "string"
+              },
+              "plate": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "plate"
+            ],
+            "additionalProperties": false
+          },
+          "category": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "INCOME",
+                  "EXPENSE"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "GENERAL",
+                  "FUEL",
+                  "PART"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type",
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "paymentMethod": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "supplier": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementAttachment"
+            }
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]{1,12}\\.[0-9]{2}$"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "operationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "occurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "VOIDED"
+            ]
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "voidedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "voidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fuel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FuelDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
         },
         "additionalProperties": false
       },
       "MovementAttachment": {
         "type": "object",
-        "required": ["id", "mime", "size", "createdAt"],
+        "required": [
+          "id",
+          "mime",
+          "size",
+          "createdAt"
+        ],
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "mime": { "type": "string", "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"] },
-          "size": { "type": "integer", "minimum": 1, "maximum": 10485760 },
-          "createdAt": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
         "additionalProperties": false
       },
       "MovementCreate": {
         "type": "object",
-        "required": ["id", "type", "categoryId", "paymentMethodId", "amount", "operationDate"],
+        "required": [
+          "id",
+          "type",
+          "categoryId",
+          "paymentMethodId",
+          "amount",
+          "operationDate"
+        ],
         "properties": {
-          "id": { "type": "string", "format": "uuid", "description": "UUID estable para reintentar la misma operación." },
-          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
-          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
-          "vehicleId": { "type": ["string", "null"], "format": "uuid" },
-          "categoryId": { "type": "string", "format": "uuid" },
-          "paymentMethodId": { "type": "string", "format": "uuid" },
-          "supplierId": { "type": ["string", "null"], "format": "uuid" },
-          "amount": { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$" },
-          "description": { "type": ["string", "null"], "maxLength": 500 },
-          "reference": { "type": ["string", "null"], "maxLength": 120 },
-          "operationDate": { "type": "string", "format": "date" },
-          "occurredAt": { "type": ["string", "null"], "format": "date-time" }
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID estable para reintentar la misma operación."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "incomeMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "SERVICE",
+              "DAILY",
+              null
+            ]
+          },
+          "vehicleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentMethodId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "operationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "occurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "fuel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FuelInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
         },
         "additionalProperties": false
       },
       "MovementPatch": {
         "type": "object",
-        "required": ["expectedVersion", "reason"],
+        "required": [
+          "expectedVersion",
+          "reason"
+        ],
         "properties": {
-          "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
-          "incomeMode": { "type": ["string", "null"], "enum": ["SERVICE", "DAILY", null] },
-          "vehicleId": { "type": ["string", "null"], "format": "uuid" },
-          "categoryId": { "type": "string", "format": "uuid" },
-          "paymentMethodId": { "type": "string", "format": "uuid" },
-          "supplierId": { "type": ["string", "null"], "format": "uuid" },
-          "amount": { "type": "string", "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$" },
-          "description": { "type": ["string", "null"], "maxLength": 500 },
-          "reference": { "type": ["string", "null"], "maxLength": 120 },
-          "operationDate": { "type": "string", "format": "date" },
-          "occurredAt": { "type": ["string", "null"], "format": "date-time" },
-          "expectedVersion": { "type": "integer", "minimum": 1 },
-          "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+          "type": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "incomeMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "SERVICE",
+              "DAILY",
+              null
+            ]
+          },
+          "vehicleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentMethodId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "operationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "occurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "fuel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FuelInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
         },
         "additionalProperties": false
       },
       "MovementVoid": {
         "type": "object",
-        "required": ["expectedVersion", "reason"],
+        "required": [
+          "expectedVersion",
+          "reason"
+        ],
         "properties": {
-          "expectedVersion": { "type": "integer", "minimum": 1 },
-          "reason": { "type": "string", "minLength": 3, "maxLength": 500 }
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
         },
         "additionalProperties": false
       },
       "MovementPage": {
         "type": "object",
-        "required": ["data", "nextCursor"],
+        "required": [
+          "data",
+          "nextCursor"
+        ],
         "properties": {
-          "data": { "type": "array", "items": { "$ref": "#/components/schemas/Movement" } },
-          "nextCursor": { "type": ["string", "null"], "format": "uuid" }
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Movement"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
         },
         "additionalProperties": false
       },
@@ -5013,6 +5890,181 @@
               },
               "additionalProperties": false
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "FuelInput": {
+        "type": "object",
+        "required": [
+          "fuelTypeId",
+          "quantity",
+          "unitPrice",
+          "odometerKm"
+        ],
+        "properties": {
+          "fuelTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,4})?$"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,4})?$"
+          },
+          "odometerKm": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fullTank": {
+            "type": "boolean"
+          },
+          "station": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false
+      },
+      "FuelDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "fuelType",
+          "quantity",
+          "unitPrice",
+          "odometerKm",
+          "fullTank",
+          "station"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fuelType": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "unit"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "code",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}\\.[0-9]{4}$"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}\\.[0-9]{4}$"
+          },
+          "odometerKm": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fullTank": {
+            "type": "boolean"
+          },
+          "station": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false
+      },
+      "FuelProjection": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Movement"
+          },
+          {
+            "type": "object",
+            "required": [
+              "dualFuel",
+              "distanceKm",
+              "costPerKm"
+            ],
+            "properties": {
+              "dualFuel": {
+                "type": "boolean"
+              },
+              "distanceKm": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "costPerKm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]{1,10}\\.[0-9]{4}$"
+              }
+            }
+          }
+        ]
+      },
+      "FuelProjectionPage": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuelProjection"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "additionalProperties": false

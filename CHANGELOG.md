@@ -1,5 +1,11 @@
 # Changelog
 
+## Validada en desarrollo — TASK-012
+
+- Detalle 1:1 de combustible (`fuel_records`) y enlace transaccional del odómetro (`vehicle_odometer_logs.source_movement_id`) en creación, corrección versionada, anulación y sincronización offline (`CREATE_MOVEMENT`).
+- Validación exacta *half-up* (`Decimal(14,4)` → `Decimal(14,2)`) en API, panel web y móvil Android (sin flotantes), combustible habilitado por vehículo (`Gasolina` en `L`, `GNV` en `M3`), reversión histórica de kilometraje al anular y proyección `GET /api/v1/fuel-records` con `costPerKm` seguro (nulo en vehículos bicombustible o sin distancia positiva).
+- Validada con 12 migraciones locales en PostgreSQL 17, 7 suites de integración (`test:fuel` añadida a CI), contrato OpenAPI 3.1 y Flutter 3.47.6 (`analyze`, 18/18 pruebas y APK debug).
+
 ## Validada en desarrollo — TASK-011
 
 - Finanzas móvil offline sobre el outbox cifrado existente, con sincronización de movimientos, edición local previa al envío, estados y comprobantes diferidos tras confirmar el movimiento en el servidor.

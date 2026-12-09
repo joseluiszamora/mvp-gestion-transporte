@@ -6,7 +6,7 @@ import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
 import { vehicleApi } from '../vehicles/api';
 import type { Vehicle } from '../vehicles/api';
-import { movementApi, movementLabels } from './api';
+import { calculateFuelTotal, movementApi, movementLabels, normalizeDecimal4 } from './api';
 import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType } from './api';
 
 type OnExpired = (message: string) => void;
@@ -32,6 +32,16 @@ function initialInput(movement?: Movement): MovementInput {
     description: movement?.description ?? null,
     reference: movement?.reference ?? null,
     operationDate: movement?.operationDate ?? todayInBusinessZone(),
+    fuel: movement?.fuel
+      ? {
+        fuelTypeId: movement.fuel.fuelType.id,
+        quantity: movement.fuel.quantity,
+        unitPrice: movement.fuel.unitPrice,
+        odometerKm: movement.fuel.odometerKm,
+        fullTank: movement.fuel.fullTank,
+        station: movement.fuel.station,
+      }
+      : null,
   };
 }
 
@@ -57,30 +67,90 @@ function MovementEditor({
   const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
   const [supplierId, setSupplierId] = useState(defaults.supplierId ?? '');
   const [vehicleId, setVehicleId] = useState(defaults.vehicleId ?? '');
+  const [amount, setAmount] = useState(defaults.amount);
+  const [fuelTypeId, setFuelTypeId] = useState(defaults.fuel?.fuelTypeId ?? '');
+  const [fuelQuantity, setFuelQuantity] = useState(defaults.fuel?.quantity ?? '');
+  const [fuelUnitPrice, setFuelUnitPrice] = useState(defaults.fuel?.unitPrice ?? '');
+  const [fuelOdometerKm, setFuelOdometerKm] = useState(defaults.fuel ? String(defaults.fuel.odometerKm) : '');
+  const [fuelFullTank, setFuelFullTank] = useState(defaults.fuel?.fullTank ?? false);
+  const [fuelStation, setFuelStation] = useState(defaults.fuel?.station ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const categories = useMemo(() => options.categories.filter((entry) => entry.type === type && entry.kind === 'GENERAL'), [options.categories, type]);
+  const categories = useMemo(
+    () => options.categories.filter((entry) => entry.type === type && (entry.kind === 'GENERAL' || entry.kind === 'FUEL')),
+    [options.categories, type],
+  );
+  const selectedCategory = categories.find((entry) => entry.id === categoryId);
+  const isFuel = type === 'EXPENSE' && selectedCategory?.kind === 'FUEL';
+  const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId);
+  const vehicleFuelTypes = useMemo(() => selectedVehicle?.fuelTypes ?? [], [selectedVehicle]);
+  const selectedFuelType = vehicleFuelTypes.find((entry) => entry.id === fuelTypeId);
+  const computedFuelTotal = useMemo(
+    () => (isFuel ? calculateFuelTotal(fuelQuantity, fuelUnitPrice) : null),
+    [isFuel, fuelQuantity, fuelUnitPrice],
+  );
 
   useEffect(() => {
     if (!categories.some((entry) => entry.id === categoryId)) setCategoryId(categories[0]?.id ?? '');
   }, [categories, categoryId]);
 
+  useEffect(() => {
+    if (!isFuel) return;
+    if (!vehicleFuelTypes.some((entry) => entry.id === fuelTypeId)) {
+      setFuelTypeId(vehicleFuelTypes[0]?.id ?? '');
+    }
+  }, [isFuel, vehicleFuelTypes, fuelTypeId]);
+
+  useEffect(() => {
+    if (isFuel && computedFuelTotal) setAmount(computedFuelTotal);
+  }, [isFuel, computedFuelTotal]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const movementType = String(form.get('type')) as MovementType;
-    const vehicleId = String(form.get('vehicleId') ?? '').trim() || null;
+    const chosenVehicleId = String(form.get('vehicleId') ?? '').trim() || null;
+    let fuel: MovementInput['fuel'] = null;
+    let finalAmount = amount.trim();
+    if (isFuel) {
+      const quantity = normalizeDecimal4(fuelQuantity);
+      const unitPrice = normalizeDecimal4(fuelUnitPrice);
+      const total = calculateFuelTotal(fuelQuantity, fuelUnitPrice);
+      const km = Number(fuelOdometerKm.trim());
+      if (!quantity || !unitPrice || !total) {
+        setError('Ingresa cantidad y precio unitario mayores que cero con hasta 4 decimales.');
+        return;
+      }
+      if (!Number.isInteger(km) || km < 0) {
+        setError('Ingresa un kilometraje entero mayor o igual a cero.');
+        return;
+      }
+      if (!fuelTypeId) {
+        setError('Selecciona un combustible habilitado para el vehículo.');
+        return;
+      }
+      finalAmount = total;
+      fuel = {
+        fuelTypeId,
+        quantity,
+        unitPrice,
+        odometerKm: km,
+        fullTank: fuelFullTank,
+        station: fuelStation.trim() || null,
+      };
+    }
     const input: MovementInput = {
       type: movementType,
       incomeMode: movementType === 'INCOME' ? String(form.get('incomeMode')) as IncomeMode : null,
-      vehicleId,
+      vehicleId: chosenVehicleId,
       categoryId: String(form.get('categoryId') ?? ''),
       paymentMethodId: String(form.get('paymentMethodId') ?? ''),
       supplierId: String(form.get('supplierId') ?? '').trim() || null,
-      amount: String(form.get('amount') ?? '').trim(),
+      amount: finalAmount,
       description: String(form.get('description') ?? '').trim() || null,
       reference: String(form.get('reference') ?? '').trim() || null,
       operationDate: String(form.get('operationDate') ?? ''),
+      fuel,
     };
     const reason = initial ? String(form.get('reason') ?? '').trim() : undefined;
     setBusy(true);
@@ -126,21 +196,66 @@ function MovementEditor({
           </select>
         </label>
         <label>Importe (BOB)
-          <input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" defaultValue={defaults.amount} required maxLength={15} />
-          <span className="finance-hint">Hasta dos decimales; usa punto como separador.</span>
+          <input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00"
+            value={isFuel ? (computedFuelTotal ?? '') : amount}
+            readOnly={isFuel}
+            onChange={(event) => setAmount(event.target.value)}
+            required maxLength={15} />
+          <span className="finance-hint">
+            {isFuel ? 'Calculado exactamente (cantidad × precio unitario, redondeo half-up).' : 'Hasta dos decimales; usa punto como separador.'}
+          </span>
         </label>
         <label>Fecha de operación
           <input name="operationDate" type="date" defaultValue={defaults.operationDate} required />
         </label>
-        <label>Vehículo{!canManage || type === 'INCOME' ? ' (obligatorio)' : ''}
-          <select name="vehicleId" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} required={!canManage || type === 'INCOME'}>
-            <option value="">{canManage && type === 'EXPENSE' ? 'Sin vehículo' : 'Selecciona un vehículo'}</option>
+        <label>Vehículo{!canManage || type === 'INCOME' || isFuel ? ' (obligatorio)' : ''}
+          <select name="vehicleId" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} required={!canManage || type === 'INCOME' || isFuel}>
+            <option value="">{canManage && type === 'EXPENSE' && !isFuel ? 'Sin vehículo' : 'Selecciona un vehículo'}</option>
             {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.code} · {vehicle.plate}</option>)}
             {defaults.vehicleId && !vehicles.some(({ id }) => id === defaults.vehicleId) && (
               <option value={defaults.vehicleId}>{initial?.vehicle?.code ?? 'Vehículo actual'} · {initial?.vehicle?.plate ?? ''}</option>
             )}
           </select>
         </label>
+        {isFuel && (
+          <>
+            <label>Combustible
+              <select name="fuelTypeId" value={fuelTypeId} onChange={(event) => setFuelTypeId(event.target.value)} required disabled={!vehicleFuelTypes.length}>
+                <option value="">{vehicleId ? 'Selecciona un combustible' : 'Primero selecciona un vehículo'}</option>
+                {vehicleFuelTypes.map((entry) => (
+                  <option key={entry.id} value={entry.id}>{entry.name} ({entry.unit.code})</option>
+                ))}
+              </select>
+              {vehicleId && !vehicleFuelTypes.length && (
+                <span className="finance-hint">Este vehículo no tiene combustibles configurados.</span>
+              )}
+            </label>
+            <label>Cantidad ({selectedFuelType?.unit.code ?? 'unidad'})
+              <input name="fuelQuantity" type="text" inputMode="decimal" autoComplete="off" placeholder="0.0000"
+                value={fuelQuantity} onChange={(event) => setFuelQuantity(event.target.value)} required maxLength={15} />
+              <span className="finance-hint">Hasta cuatro decimales.</span>
+            </label>
+            <label>Precio unitario (BOB)
+              <input name="fuelUnitPrice" type="text" inputMode="decimal" autoComplete="off" placeholder="0.0000"
+                value={fuelUnitPrice} onChange={(event) => setFuelUnitPrice(event.target.value)} required maxLength={15} />
+              <span className="finance-hint">Hasta cuatro decimales.</span>
+            </label>
+            <label>Kilometraje (km)
+              <input name="fuelOdometerKm" type="number" min={0} step={1} placeholder="0"
+                value={fuelOdometerKm} onChange={(event) => setFuelOdometerKm(event.target.value)} required />
+              {selectedVehicle?.latestOdometer && (
+                <span className="finance-hint">Última lectura: {selectedVehicle.latestOdometer.km} km.</span>
+              )}
+            </label>
+            <label>Estación (opcional)
+              <input name="fuelStation" type="text" maxLength={120} value={fuelStation} onChange={(event) => setFuelStation(event.target.value)} />
+            </label>
+            <label className="finance-span-two flex items-center gap-2">
+              <input className="catalog-check" type="checkbox" checked={fuelFullTank} onChange={(event) => setFuelFullTank(event.target.checked)} />
+              <span>Tanque lleno</span>
+            </label>
+          </>
+        )}
         <label>Proveedor (opcional)
           <select name="supplierId" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
             <option value="">Sin proveedor</option>
@@ -503,6 +618,14 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
             <div><dt>Proveedor</dt><dd>{selected.supplier?.name ?? 'Sin proveedor'}</dd></div>
             <div><dt>Referencia</dt><dd>{selected.reference ?? 'Sin referencia'}</dd></div>
             <div className="finance-span-two"><dt>Descripción</dt><dd>{selected.description ?? 'Sin descripción'}</dd></div>
+            {selected.fuel && (
+              <>
+                <div><dt>Combustible</dt><dd>{selected.fuel.fuelType.name} ({selected.fuel.fuelType.unit.code})</dd></div>
+                <div><dt>Cantidad y precio</dt><dd>{selected.fuel.quantity} {selected.fuel.fuelType.unit.code} × {selected.fuel.unitPrice} BOB</dd></div>
+                <div><dt>Kilometraje</dt><dd>{selected.fuel.odometerKm} km{selected.fuel.fullTank ? ' · Tanque lleno' : ''}</dd></div>
+                <div><dt>Estación</dt><dd>{selected.fuel.station ?? 'Sin estación'}</dd></div>
+              </>
+            )}
             {selected.voidReason && <div className="finance-span-two"><dt>Motivo de anulación</dt><dd>{selected.voidReason}</dd></div>}
           </dl>
 

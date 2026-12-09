@@ -5,6 +5,23 @@ export type IncomeMode = 'SERVICE' | 'DAILY';
 export type MovementStatus = 'ACTIVE' | 'VOIDED';
 
 export type MovementAttachment = { id: string; mime: string; size: number; createdAt: string };
+export type FuelDetail = {
+  id: string;
+  fuelType: { id: string; name: string; unit: { id: string; code: string; name: string } };
+  quantity: string;
+  unitPrice: string;
+  odometerKm: number;
+  fullTank: boolean;
+  station: string | null;
+};
+export type FuelInput = {
+  fuelTypeId: string;
+  quantity: string;
+  unitPrice: string;
+  odometerKm: number;
+  fullTank: boolean;
+  station: string | null;
+};
 export type Movement = {
   id: string;
   type: MovementType;
@@ -28,6 +45,7 @@ export type Movement = {
   createdAt: string;
   updatedAt: string;
   attachments: MovementAttachment[];
+  fuel: FuelDetail | null;
 };
 
 export type MovementPage = { data: Movement[]; nextCursor: string | null };
@@ -51,7 +69,33 @@ export type MovementInput = {
   description: string | null;
   reference: string | null;
   operationDate: string;
+  fuel: FuelInput | null;
 };
+
+const decimal4 = /^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/;
+
+function toScaled4(raw: string): bigint | null {
+  const normalized = raw.trim().replace(',', '.');
+  if (!decimal4.test(normalized)) return null;
+  const [intPart, fracPart = ''] = normalized.split('.');
+  const scaled = BigInt(intPart) * 10_000n + BigInt(fracPart.padEnd(4, '0'));
+  return scaled > 0n ? scaled : null;
+}
+
+export function calculateFuelTotal(quantityRaw: string, unitPriceRaw: string): string | null {
+  const q = toScaled4(quantityRaw);
+  const p = toScaled4(unitPriceRaw);
+  if (q === null || p === null) return null;
+  const cents = (q * p + 500_000n) / 1_000_000n;
+  if (cents <= 0n) return null;
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
+}
+
+export function normalizeDecimal4(raw: string): string | null {
+  const scaled = toScaled4(raw);
+  if (scaled === null) return null;
+  return `${scaled / 10_000n}.${(scaled % 10_000n).toString().padStart(4, '0')}`;
+}
 
 function query(filters: MovementFilters, cursor?: string) {
   const params = new URLSearchParams({ limit: '25' });

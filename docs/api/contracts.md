@@ -114,3 +114,10 @@ Las escrituras web requieren origen permitido y `X-CSRF-Protection: 1`. La API r
 
 - `POST /vehicles/{id}/photo` requiere `vehicles.manage`, origen autorizado y `X-CSRF-Protection: 1`. Recibe una imagen JPEG, PNG o WebP de hasta 10 MiB. Devuelve `201` con `{id, mime, size}` en la primera carga, `200` al repetir los mismos bytes y `409` si el vehículo ya tiene una foto distinta.
 - `GET /vehicles/{id}/photo` requiere acceso al vehículo de la empresa activa. Un conductor pierde acceso cuando se revoca su asignación. La ruta verifica SHA-256 y devuelve los bytes con `Cache-Control: no-store` y nombre de descarga generado por el servidor. El listado y detalle de vehículos incluyen `photo` con sus metadatos o `null`.
+
+## Combustibles (TASK-012)
+
+- Las categorías de egreso con `kind=FUEL` requieren `vehicleId` y el objeto `fuel: {fuelTypeId, quantity, unitPrice, odometerKm, fullTank?, station?}` en `POST /movements`, `PATCH /movements/{id}` y `POST /sync/push` (`CREATE_MOVEMENT`).
+- `quantity` y `unitPrice` viajan como strings decimales positivos de hasta 4 decimales (`Decimal(14,4)`). El servidor exige `amount === round_half_up(quantity × unitPrice, 2)`, que `fuelTypeId` esté activo y habilitado para el vehículo en `vehicle_fuel_types`, y que `odometerKm` respete el orden cronológico frente a las lecturas vecinas.
+- La creación registra el egreso, `fuel_records` y `vehicle_odometer_logs` (`source_movement_id`) en una sola transacción; la corrección versionada reemplaza la lectura mediante historial (`voided_at`) y la anulación revierte la lectura vigente sin borrar datos.
+- `GET /fuel-records` proyecta cargas de combustible filtrables por `vehicleId`, `fuelTypeId`, `from`, `to`, `status` (por defecto `ACTIVE`), `cursor` y `limit`, respetando permisos y asignación. Devuelve `dualFuel`, `distanceKm` y `costPerKm` (solo cuando hay distancia positiva válida y el vehículo usa un único combustible).

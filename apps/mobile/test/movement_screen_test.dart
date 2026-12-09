@@ -74,6 +74,8 @@ class _FinanceFakeApi extends AuthApi {
   static const fuelCategoryId = 'aaaa2222-2222-4222-8222-222222222222';
   static const partCategoryId = 'aaaa3333-3333-4333-8333-333333333333';
   static const paymentMethodId = 'bbbb1111-1111-4111-8111-111111111111';
+  static const gasolinaId = 'cccc1111-1111-4111-8111-111111111111';
+  static const gnvId = 'cccc2222-2222-4222-8222-222222222222';
 
   bool offline = false;
   bool rejectNextPush = false;
@@ -222,6 +224,21 @@ class _FinanceFakeApi extends AuthApi {
             'code': 'QA-101',
             'plate': '1010QAA',
             'status': 'ACTIVE',
+            'fuelTypes': [
+              {
+                'id': gasolinaId,
+                'name': 'Gasolina',
+                'active': true,
+                'unit': {'code': 'L'},
+              },
+              {
+                'id': gnvId,
+                'name': 'GNV',
+                'active': true,
+                'unit': {'code': 'M3'},
+              },
+            ],
+            'latestOdometer': {'km': 15000, 'occurredAt': '2026-12-08T12:00:00Z'},
           },
         ],
         'financialMovements': List<SyncJson>.from(serverMovements),
@@ -245,6 +262,20 @@ void main() {
       for (final value in ['', '0', '0.00', '-1', '1.234', '01.00', '1e3']) {
         expect(normalizeMovementAmount(value), isNull, reason: value);
       }
+    });
+  });
+
+  group('fuel exact decimal math', () {
+    test('calcula cantidad × precio con redondeo half-up exacto sin float', () {
+      expect(normalizeDecimal4('25,125'), '25.1250');
+      expect(normalizeDecimal4('0'), isNull);
+      expect(normalizeDecimal4('1.12345'), isNull);
+      expect(calculateFuelAmount('25.1250', '3.7400'), '93.97');
+      expect(calculateFuelAmount('18.5', '1.66'), '30.71');
+      expect(calculateFuelAmount('1', '0.005'), '0.01');
+      expect(calculateFuelAmount('1', '0.014'), '0.01');
+      expect(calculateFuelAmount('1', '0.015'), '0.02');
+      expect(calculateFuelAmount('0', '3.74'), isNull);
     });
   });
 
@@ -406,15 +437,33 @@ void main() {
         findsOneWidget,
       );
 
-      // Open form and check category dropdown excludes FUEL/PART
+      // Open form and check category dropdown includes GENERAL + FUEL and excludes PART
       await tester.tap(find.text('Registrar movimiento'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Categoría'));
       await tester.pumpAndSettle();
 
       expect(find.text('Administración'), findsWidgets);
-      expect(find.text('Combustible'), findsNothing);
+      expect(find.text('Combustible'), findsWidgets);
       expect(find.text('Repuestos'), findsNothing);
+
+      // Select Combustible and verify fuel fields appear with Gasolina (L) & GNV (M3)
+      await tester.tap(find.text('Combustible').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Combustible'), findsWidgets);
+      final formScroll = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('Kilometraje'),
+        200,
+        scrollable: formScroll,
+      );
+      expect(find.text('Kilometraje'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tanque lleno'),
+        200,
+        scrollable: formScroll,
+      );
+      expect(find.text('Tanque lleno'), findsOneWidget);
     },
   );
 }
