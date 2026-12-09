@@ -25,7 +25,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-007 | Archivos privados | 006 | Validada en desarrollo |
 | TASK-008 | Infraestructura offline | 004,005,006 | Validada en desarrollo |
 | TASK-009 | Finanzas backend | 005,006,008 | Validada en desarrollo |
-| TASK-010 | Finanzas web | 009 | En implementación |
+| TASK-010 | Finanzas web | 009 | Validada en desarrollo |
 | TASK-011 | Finanzas móvil offline | 007,008,009 | Pendiente |
 | TASK-012 | Combustible | 009,010,011 | Pendiente |
 | TASK-013 | Repuestos | 009,010,011 | Pendiente |
@@ -40,6 +40,6 @@ TASK-008 quedó validada en desarrollo. La migración offline quedó aplicada en
 
 TASK-009 quedó validada en desarrollo con pruebas locales de API e integración contra PostgreSQL 17. La migración financiera de TASK-009 y la de comprobantes de TASK-010 se aplicaron a Neon después de respaldar y restaurar la base en un contenedor aislado; Prisma confirmó las diez migraciones sin pendientes.
 
-TASK-010 tiene en implementación el listado, formularios, corrección/anulación y comprobantes privados. Lint, typecheck, build, pruebas unitarias e integraciones del API pasan; falta la revisión visual del navegador.
+TASK-010 quedó validada en desarrollo con listado, formularios, corrección/anulación, filtros, comprobantes privados y verificación visual/interactiva en navegador para Admin, Conductor y Consulta (incluyendo corrección de desbordamiento a `375 px`). Lint, typecheck, build, pruebas unitarias y las seis integraciones del API (incluidas `test:sync` y `test:movements` en CI) pasan en PostgreSQL 17.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

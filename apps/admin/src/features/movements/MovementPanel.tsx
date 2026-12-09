@@ -263,6 +263,9 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
     setDetailBusy(true);
     setSelected(undefined);
     setEditor(undefined);
+    setVoiding(false);
+    setVoidReason('');
+    setPendingAttachment(undefined);
     setError('');
     try {
       setSelected(await movementApi.detail(id));
@@ -376,6 +379,9 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
     const type = String(form.get('type') ?? '') as MovementType | '';
     const status = String(form.get('status') ?? '') as MovementStatus | '';
     setSelected(undefined);
+    setVoiding(false);
+    setVoidReason('');
+    setPendingAttachment(undefined);
     setFilters({
       type: type || undefined,
       status: status || undefined,
@@ -402,7 +408,14 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
           <h2 id="finance-title">Ingresos y egresos</h2>
           <p className="finance-hint">Los importes se registran con hasta dos decimales y se validan en el servidor.</p>
         </div>
-        {canCreate && <button className="finance-primary" onClick={() => { setSelected(undefined); setError(''); setEditor('create'); }}>
+        {canCreate && <button className="finance-primary" onClick={() => {
+          setSelected(undefined);
+          setVoiding(false);
+          setVoidReason('');
+          setPendingAttachment(undefined);
+          setError('');
+          setEditor('create');
+        }}>
           Nuevo movimiento
         </button>}
       </div>

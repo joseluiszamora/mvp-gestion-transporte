@@ -47,5 +47,7 @@ jobs:
       - run: npm run test:auth -w @transporte/api
       - run: npm run test:catalogs -w @transporte/api
       - run: npm run test:vehicles -w @transporte/api
+      - run: npm run test:sync -w @transporte/api
+      - run: npm run test:movements -w @transporte/api
       - if: always()
         run: docker compose --env-file .env.example -f infra/docker/compose.yaml down -v
