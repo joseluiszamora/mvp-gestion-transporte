@@ -32,7 +32,9 @@
     "pretest:movements": "npm run db:generate",
     "test:movements": "node --import tsx --test test/integration/movements.test.mjs",
     "pretest:fuel": "npm run db:generate",
-    "test:fuel": "node --import tsx --test test/integration/fuel.test.mjs"
+    "test:fuel": "node --import tsx --test test/integration/fuel.test.mjs",
+    "pretest:parts": "npm run db:generate",
+    "test:parts": "node --import tsx --test test/integration/parts.test.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",

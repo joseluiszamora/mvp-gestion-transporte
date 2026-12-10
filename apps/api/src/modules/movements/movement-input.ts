@@ -8,13 +8,33 @@ const money = z.string()
   .refine((value) => new Prisma.Decimal(value).gt(0), 'El importe debe ser mayor que cero.')
   .transform((value) => new Prisma.Decimal(value));
 
+const nonNegativeMoney = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/)
+  .refine((value) => new Prisma.Decimal(value).gte(0), 'El subtotal no puede ser negativo.')
+  .transform((value) => new Prisma.Decimal(value));
+
 const positiveDecimal4 = z.string()
   .regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/)
   .refine((value) => new Prisma.Decimal(value).gt(0), 'El valor debe ser mayor que cero.')
   .transform((value) => new Prisma.Decimal(value));
 
+const nonNegativeDecimal4 = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/)
+  .refine((value) => new Prisma.Decimal(value).gte(0), 'El precio unitario no puede ser negativo.')
+  .transform((value) => new Prisma.Decimal(value));
+
 export function fuelTotalAmount(quantity: Prisma.Decimal, unitPrice: Prisma.Decimal) {
   return quantity.mul(unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+export function partItemSubtotal(quantity: Prisma.Decimal, unitPrice: Prisma.Decimal) {
+  return quantity.mul(unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+export function partItemsTotal(items: readonly { subtotal: Prisma.Decimal }[]) {
+  return items
+    .reduce((sum, item) => sum.plus(item.subtotal), new Prisma.Decimal(0))
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
 export const financialType = z.enum(['INCOME', 'EXPENSE']);
@@ -41,6 +61,30 @@ export const fuelInput = z.strictObject({
   station: z.string().trim().min(1).max(120).nullable().optional(),
 });
 
+export const partItemInput = z.strictObject({
+  name: z.string().trim().min(1).max(160),
+  quantity: positiveDecimal4,
+  unitPrice: nonNegativeDecimal4,
+  subtotal: nonNegativeMoney.optional(),
+  brand: z.string().trim().min(1).max(100).nullable().optional(),
+  warrantyUntil: businessDate.nullable().optional(),
+  installedOn: businessDate.nullable().optional(),
+  installationKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+}).transform((item, context) => {
+  const expected = partItemSubtotal(item.quantity, item.unitPrice);
+  if (item.subtotal && !item.subtotal.equals(expected)) {
+    context.addIssue({
+      code: 'custom',
+      message: `El subtotal del ítem "${item.name}" debe coincidir con cantidad × precio unitario (${expected.toFixed(2)}).`,
+      path: ['subtotal'],
+    });
+    return z.NEVER;
+  }
+  return { ...item, subtotal: expected };
+});
+
+export const partItemsInput = z.array(partItemInput).min(1).max(100);
+
 const movementFields = {
   type: financialType,
   incomeMode: incomeMode.nullable().optional(),
@@ -54,6 +98,7 @@ const movementFields = {
   operationDate: businessDate,
   occurredAt: occurredAt.nullable().optional(),
   fuel: fuelInput.nullable().optional(),
+  items: partItemsInput.nullable().optional(),
 };
 
 function validateBusinessRules(
@@ -63,6 +108,7 @@ function validateBusinessRules(
     vehicleId?: string | null;
     amount: Prisma.Decimal;
     fuel?: z.output<typeof fuelInput> | null;
+    items?: z.output<typeof partItemsInput> | null;
   },
   context: z.RefinementCtx,
 ) {
@@ -71,6 +117,9 @@ function validateBusinessRules(
   }
   if (value.type === 'EXPENSE' && value.incomeMode != null) {
     context.addIssue({ code: 'custom', message: 'Un egreso no admite modalidad de ingreso.', path: ['incomeMode'] });
+  }
+  if (value.fuel != null && value.items != null) {
+    context.addIssue({ code: 'custom', message: 'No se puede combinar detalle de combustible con ítems de repuestos.', path: ['items'] });
   }
   if (value.fuel != null) {
     if (value.type !== 'EXPENSE') {
@@ -84,6 +133,26 @@ function validateBusinessRules(
       context.addIssue({
         code: 'custom',
         message: `El importe debe coincidir con cantidad × precio unitario (${expected.toFixed(2)}).`,
+        path: ['amount'],
+      });
+    }
+  }
+  if (value.items != null) {
+    if (value.type !== 'EXPENSE') {
+      context.addIssue({ code: 'custom', message: 'El detalle de repuestos solo aplica a egresos.', path: ['items'] });
+    }
+    if (!value.vehicleId && value.items.some((item) => item.installedOn != null || item.installationKm != null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Para registrar instalación o kilometraje de un repuesto debes seleccionar un vehículo.',
+        path: ['vehicleId'],
+      });
+    }
+    const expected = partItemsTotal(value.items);
+    if (!expected.equals(value.amount)) {
+      context.addIssue({
+        code: 'custom',
+        message: `El importe debe coincidir con la suma de subtotales (${expected.toFixed(2)}).`,
         path: ['amount'],
       });
     }
@@ -106,6 +175,7 @@ export const patchMovement = z.strictObject({
   operationDate: businessDate.optional(),
   occurredAt: occurredAt.nullable().optional(),
   fuel: fuelInput.nullable().optional(),
+  items: partItemsInput.nullable().optional(),
   expectedVersion: z.number().int().min(1),
   reason: z.string().trim().min(3).max(500),
 }).refine((value) => Object.keys(value).some((key) => key !== 'expectedVersion' && key !== 'reason'), {
@@ -148,3 +218,4 @@ export type PatchMovement = z.output<typeof patchMovement>;
 export type MovementFilters = z.output<typeof movementFilters>;
 export type FuelRecordFilters = z.output<typeof fuelRecordFilters>;
 export type FuelInput = z.output<typeof fuelInput>;
+export type PartItemInput = z.output<typeof partItemInput>;

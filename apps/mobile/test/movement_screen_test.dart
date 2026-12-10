@@ -437,7 +437,7 @@ void main() {
         findsOneWidget,
       );
 
-      // Open form and check category dropdown includes GENERAL + FUEL and excludes PART
+      // Open form and check category dropdown includes GENERAL + FUEL + PART
       await tester.tap(find.text('Registrar movimiento'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Categoría'));
@@ -445,7 +445,7 @@ void main() {
 
       expect(find.text('Administración'), findsWidgets);
       expect(find.text('Combustible'), findsWidgets);
-      expect(find.text('Repuestos'), findsNothing);
+      expect(find.text('Repuestos'), findsWidgets);
 
       // Select Combustible and verify fuel fields appear with Gasolina (L) & GNV (M3)
       await tester.tap(find.text('Combustible').last);
@@ -466,4 +466,13 @@ void main() {
       expect(find.text('Tanque lleno'), findsOneWidget);
     },
   );
+
+  test('cálculo decimal exacto half-up para subtotales y suma de repuestos', () {
+    expect(calculatePartItemSubtotal('1.5', '33.335'), '50.00');
+    expect(calculatePartItemSubtotal('2', '10.005'), '20.01');
+    expect(calculatePartItemSubtotal('1', '0'), '0.00');
+    expect(calculatePartItemSubtotal('0', '10'), isNull);
+    expect(sumMoneyStrings(['50.00', '20.01', '0.00']), '70.01');
+    expect(sumMoneyStrings(['0.00']), isNull);
+  });
 }

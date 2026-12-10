@@ -28,7 +28,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-010 | Finanzas web | 009 | Validada en desarrollo |
 | TASK-011 | Finanzas móvil offline | 007,008,009,010 | Validada en desarrollo |
 | TASK-012 | Combustible | 009,010,011 | Validada en desarrollo |
-| TASK-013 | Repuestos | 009,010,011 | Pendiente |
+| TASK-013 | Repuestos | 009,010,011 | Validada en desarrollo |
 | TASK-014 | Importación Excel | 009,012,013 | Pendiente |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
 | TASK-016 | Auditoría y hardening | 015 | Pendiente |
@@ -45,5 +45,7 @@ TASK-010 quedó validada en desarrollo con listado, formularios, corrección/anu
 TASK-011 quedó validada en desarrollo tras corregir la validación de respuesta de comprobantes diferidos, el filtro de categorías `GENERAL`, la etiqueta de vehículo y la reconexión directa desde modo offline. Pasaron `flutter analyze`, `flutter test` (17/17 con Flutter 3.47.6), las 6 integraciones API (8/8 con las 11 migraciones) y el recorrido E2E en emulador Android (modo avión, creación y edición local, reinicio forzado con PIN, reconexión sin duplicados y rechazo visible).
 
 TASK-012 quedó validada en desarrollo con detalle 1:1 en `fuel_records`, enlace transaccional `vehicle_odometer_logs.source_movement_id`, cálculo exacto *half-up* (`Decimal`/`BigInt`), `GET /api/v1/fuel-records` sin atribución dual ni división por cero, formularios web y móvil offline, 12 migraciones aplicadas en PostgreSQL 17 local y en Neon (con respaldo y restauración aislada en PostgreSQL 18 verificados), 7 suites de integración (9/9) y Flutter 3.47.6 (`analyze`, 18/18 tests y APK debug).
+
+TASK-013 quedó validada en desarrollo con migración aditiva `20261209213000_financial_movement_items`, compras multiítem de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales y total exactos *half-up* (`Decimal`/`BigInt`), idempotencia de reintentos, corrección versionada auditada, anulación histórica y formularios web y móvil offline. Verificada con 13 migraciones en PostgreSQL 17 local, 8 suites de integración (10/10, incluida `test:parts` en CI), `npm run lint`/`typecheck`/`test`/`build` y Flutter 3.47.6 (`analyze` 0 avisos, 19/19 pruebas).
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

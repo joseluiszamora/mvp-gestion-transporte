@@ -6,13 +6,44 @@ import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
 import { vehicleApi } from '../vehicles/api';
 import type { Vehicle } from '../vehicles/api';
-import { calculateFuelTotal, movementApi, movementLabels, normalizeDecimal4 } from './api';
-import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType } from './api';
+import {
+  calculateFuelTotal,
+  calculatePartSubtotal,
+  movementApi,
+  movementLabels,
+  normalizeDecimal4,
+  normalizeNonNegativeDecimal4,
+  sumMoneyValues,
+} from './api';
+import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType, PartItemInput } from './api';
 
 type OnExpired = (message: string) => void;
 type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[] };
 type SaveMovement = (input: MovementInput, reason?: string) => Promise<void>;
 type PendingAttachment = { id: string; file: File };
+type DraftPartItem = {
+  key: string;
+  name: string;
+  quantity: string;
+  unitPrice: string;
+  brand: string;
+  warrantyUntil: string;
+  installedOn: string;
+  installationKm: string;
+};
+
+function emptyPartItem(): DraftPartItem {
+  return {
+    key: crypto.randomUUID(),
+    name: '',
+    quantity: '1',
+    unitPrice: '',
+    brand: '',
+    warrantyUntil: '',
+    installedOn: '',
+    installationKm: '',
+  };
+}
 
 function todayInBusinessZone() {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -41,6 +72,18 @@ function initialInput(movement?: Movement): MovementInput {
         fullTank: movement.fuel.fullTank,
         station: movement.fuel.station,
       }
+      : null,
+    items: movement?.items?.length
+      ? movement.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subtotal: item.subtotal,
+        brand: item.brand,
+        warrantyUntil: item.warrantyUntil,
+        installedOn: item.installedOn,
+        installationKm: item.installationKm,
+      }))
       : null,
   };
 }
@@ -74,20 +117,43 @@ function MovementEditor({
   const [fuelOdometerKm, setFuelOdometerKm] = useState(defaults.fuel ? String(defaults.fuel.odometerKm) : '');
   const [fuelFullTank, setFuelFullTank] = useState(defaults.fuel?.fullTank ?? false);
   const [fuelStation, setFuelStation] = useState(defaults.fuel?.station ?? '');
+  const [partItems, setPartItems] = useState<DraftPartItem[]>(() => (
+    defaults.items?.length
+      ? defaults.items.map((item) => ({
+        key: crypto.randomUUID(),
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        brand: item.brand ?? '',
+        warrantyUntil: item.warrantyUntil ?? '',
+        installedOn: item.installedOn ?? '',
+        installationKm: item.installationKm != null ? String(item.installationKm) : '',
+      }))
+      : [emptyPartItem()]
+  ));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const categories = useMemo(
-    () => options.categories.filter((entry) => entry.type === type && (entry.kind === 'GENERAL' || entry.kind === 'FUEL')),
+    () => options.categories.filter((entry) => entry.type === type && (entry.kind === 'GENERAL' || entry.kind === 'FUEL' || entry.kind === 'PART')),
     [options.categories, type],
   );
   const selectedCategory = categories.find((entry) => entry.id === categoryId);
   const isFuel = type === 'EXPENSE' && selectedCategory?.kind === 'FUEL';
+  const isParts = type === 'EXPENSE' && selectedCategory?.kind === 'PART';
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId);
   const vehicleFuelTypes = useMemo(() => selectedVehicle?.fuelTypes ?? [], [selectedVehicle]);
   const selectedFuelType = vehicleFuelTypes.find((entry) => entry.id === fuelTypeId);
   const computedFuelTotal = useMemo(
     () => (isFuel ? calculateFuelTotal(fuelQuantity, fuelUnitPrice) : null),
     [isFuel, fuelQuantity, fuelUnitPrice],
+  );
+  const computedPartSubtotals = useMemo(
+    () => (isParts ? partItems.map((item) => calculatePartSubtotal(item.quantity, item.unitPrice)) : []),
+    [isParts, partItems],
+  );
+  const computedPartsTotal = useMemo(
+    () => (isParts ? sumMoneyValues(computedPartSubtotals) : null),
+    [isParts, computedPartSubtotals],
   );
 
   useEffect(() => {
@@ -103,7 +169,16 @@ function MovementEditor({
 
   useEffect(() => {
     if (isFuel && computedFuelTotal) setAmount(computedFuelTotal);
-  }, [isFuel, computedFuelTotal]);
+    if (isParts && computedPartsTotal) setAmount(computedPartsTotal);
+  }, [isFuel, computedFuelTotal, isParts, computedPartsTotal]);
+
+  function updatePartItem(key: string, field: keyof Omit<DraftPartItem, 'key'>, value: string) {
+    setPartItems((current) => current.map((item) => (item.key === key ? { ...item, [field]: value } : item)));
+  }
+
+  function removePartItem(key: string) {
+    setPartItems((current) => (current.length > 1 ? current.filter((item) => item.key !== key) : current));
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,6 +186,7 @@ function MovementEditor({
     const movementType = String(form.get('type')) as MovementType;
     const chosenVehicleId = String(form.get('vehicleId') ?? '').trim() || null;
     let fuel: MovementInput['fuel'] = null;
+    let items: MovementInput['items'] = null;
     let finalAmount = amount.trim();
     if (isFuel) {
       const quantity = normalizeDecimal4(fuelQuantity);
@@ -139,6 +215,58 @@ function MovementEditor({
         station: fuelStation.trim() || null,
       };
     }
+    if (isParts) {
+      if (!partItems.length) {
+        setError('Agrega al menos un ítem de repuesto.');
+        return;
+      }
+      const parsedItems: PartItemInput[] = [];
+      for (let index = 0; index < partItems.length; index += 1) {
+        const draft = partItems[index];
+        const name = draft.name.trim();
+        const quantity = normalizeDecimal4(draft.quantity);
+        const unitPrice = normalizeNonNegativeDecimal4(draft.unitPrice);
+        const subtotal = calculatePartSubtotal(draft.quantity, draft.unitPrice);
+        if (!name) {
+          setError(`Ingresa el nombre del ítem #${index + 1}.`);
+          return;
+        }
+        if (!quantity || !unitPrice || !subtotal) {
+          setError(`Verifica cantidad (> 0) y precio unitario (>= 0) del ítem #${index + 1}.`);
+          return;
+        }
+        let installationKm: number | null = null;
+        if (draft.installationKm.trim()) {
+          const parsedKm = Number(draft.installationKm.trim());
+          if (!Number.isInteger(parsedKm) || parsedKm < 0) {
+            setError(`El kilometraje de instalación del ítem #${index + 1} debe ser un entero mayor o igual a cero.`);
+            return;
+          }
+          installationKm = parsedKm;
+        }
+        if ((draft.installedOn.trim() || installationKm !== null) && !chosenVehicleId) {
+          setError('Para registrar instalación o kilometraje de un repuesto debes seleccionar un vehículo.');
+          return;
+        }
+        parsedItems.push({
+          name,
+          quantity,
+          unitPrice,
+          subtotal,
+          brand: draft.brand.trim() || null,
+          warrantyUntil: draft.warrantyUntil.trim() || null,
+          installedOn: draft.installedOn.trim() || null,
+          installationKm,
+        });
+      }
+      const total = sumMoneyValues(parsedItems.map((item) => item.subtotal));
+      if (!total) {
+        setError('La suma de subtotales debe ser mayor que cero.');
+        return;
+      }
+      finalAmount = total;
+      items = parsedItems;
+    }
     const input: MovementInput = {
       type: movementType,
       incomeMode: movementType === 'INCOME' ? String(form.get('incomeMode')) as IncomeMode : null,
@@ -151,6 +279,7 @@ function MovementEditor({
       reference: String(form.get('reference') ?? '').trim() || null,
       operationDate: String(form.get('operationDate') ?? ''),
       fuel,
+      items,
     };
     const reason = initial ? String(form.get('reason') ?? '').trim() : undefined;
     setBusy(true);
@@ -197,12 +326,16 @@ function MovementEditor({
         </label>
         <label>Importe (BOB)
           <input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00"
-            value={isFuel ? (computedFuelTotal ?? '') : amount}
-            readOnly={isFuel}
+            value={isFuel ? (computedFuelTotal ?? '') : isParts ? (computedPartsTotal ?? '') : amount}
+            readOnly={isFuel || isParts}
             onChange={(event) => setAmount(event.target.value)}
             required maxLength={15} />
           <span className="finance-hint">
-            {isFuel ? 'Calculado exactamente (cantidad × precio unitario, redondeo half-up).' : 'Hasta dos decimales; usa punto como separador.'}
+            {isFuel
+              ? 'Calculado exactamente (cantidad × precio unitario, redondeo half-up).'
+              : isParts
+                ? 'Suma exacta de subtotales redondeados (half-up) de los repuestos.'
+                : 'Hasta dos decimales; usa punto como separador.'}
           </span>
         </label>
         <label>Fecha de operación
@@ -255,6 +388,61 @@ function MovementEditor({
               <span>Tanque lleno</span>
             </label>
           </>
+        )}
+        {isParts && (
+          <div className="finance-span-two grid gap-3 rounded-lg border border-slate-300/60 p-3 dark:border-slate-700">
+            <div className="finance-heading">
+              <div>
+                <h4>Ítems de repuestos</h4>
+                <p className="finance-hint">Compra multiítem en un único egreso · total: {computedPartsTotal ?? '0.00'} BOB ({partItems.length} ítem{partItems.length === 1 ? '' : 's'})</p>
+              </div>
+              <button className="finance-secondary" type="button" onClick={() => setPartItems((current) => [...current, emptyPartItem()])}>
+                Agregar ítem
+              </button>
+            </div>
+            {partItems.map((item, index) => (
+              <div key={item.key} className="grid gap-2 rounded-md border border-slate-200/70 p-3 dark:border-slate-800">
+                <div className="finance-heading">
+                  <strong>Ítem #{index + 1} · Subtotal: {computedPartSubtotals[index] ?? '—'} BOB</strong>
+                  {partItems.length > 1 && (
+                    <button className="finance-text-button" type="button" onClick={() => removePartItem(item.key)}>
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                <div className="finance-form-grid">
+                  <label>Nombre del repuesto
+                    <input type="text" maxLength={160} value={item.name}
+                      onChange={(event) => updatePartItem(item.key, 'name', event.target.value)} required />
+                  </label>
+                  <label>Marca (opcional)
+                    <input type="text" maxLength={100} value={item.brand}
+                      onChange={(event) => updatePartItem(item.key, 'brand', event.target.value)} />
+                  </label>
+                  <label>Cantidad
+                    <input type="text" inputMode="decimal" placeholder="1.0000" maxLength={15} value={item.quantity}
+                      onChange={(event) => updatePartItem(item.key, 'quantity', event.target.value)} required />
+                  </label>
+                  <label>Precio unitario (BOB)
+                    <input type="text" inputMode="decimal" placeholder="0.0000" maxLength={15} value={item.unitPrice}
+                      onChange={(event) => updatePartItem(item.key, 'unitPrice', event.target.value)} required />
+                  </label>
+                  <label>Garantía hasta (opcional)
+                    <input type="date" value={item.warrantyUntil}
+                      onChange={(event) => updatePartItem(item.key, 'warrantyUntil', event.target.value)} />
+                  </label>
+                  <label>Fecha de instalación (opcional)
+                    <input type="date" value={item.installedOn}
+                      onChange={(event) => updatePartItem(item.key, 'installedOn', event.target.value)} />
+                  </label>
+                  <label>Km de instalación (opcional)
+                    <input type="number" min={0} step={1} placeholder="0" value={item.installationKm}
+                      onChange={(event) => updatePartItem(item.key, 'installationKm', event.target.value)} />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
         <label>Proveedor (opcional)
           <select name="supplierId" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
@@ -628,6 +816,42 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
             )}
             {selected.voidReason && <div className="finance-span-two"><dt>Motivo de anulación</dt><dd>{selected.voidReason}</dd></div>}
           </dl>
+
+          {selected.items.length > 0 && (
+            <div className="finance-attachments">
+              <h4>Ítems de repuestos ({selected.items.length})</h4>
+              <div className="finance-table-scroll">
+                <table className="finance-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Repuesto</th>
+                      <th scope="col">Marca</th>
+                      <th scope="col">Cant. × Precio</th>
+                      <th scope="col">Garantía / Instalación</th>
+                      <th scope="col" className="finance-number">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.items.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td>{item.brand ?? '—'}</td>
+                        <td>{item.quantity} × {item.unitPrice}</td>
+                        <td>
+                          {[
+                            item.warrantyUntil ? `Garantía: ${item.warrantyUntil}` : null,
+                            item.installedOn ? `Inst.: ${item.installedOn}` : null,
+                            item.installationKm != null ? `${item.installationKm} km` : null,
+                          ].filter(Boolean).join(' · ') || '—'}
+                        </td>
+                        <td className="finance-number">{item.subtotal}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="finance-attachments">
             <div className="finance-heading">
