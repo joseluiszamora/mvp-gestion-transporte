@@ -18,6 +18,8 @@ import { createImportRouter } from './modules/imports/import-router.js';
 import type { ImportService } from './modules/imports/import-service.js';
 import { createReportRouter } from './modules/reports/report-router.js';
 import type { ReportService } from './modules/reports/report-service.js';
+import { createAuditRouter } from './modules/audit/audit-router.js';
+import type { AuditService } from './modules/audit/audit-service.js';
 
 export type AuthOptions = {
   service: AuthService;
@@ -30,11 +32,21 @@ export type AuthOptions = {
   movementAttachments?: MovementAttachments;
   imports?: ImportService;
   reports?: ReportService;
+  audit?: AuditService;
 };
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_request, response, next) => {
+    response.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    });
+    next();
+  });
 
   app.get('/api/v1/health', (_request, response) => {
     response.json({ status: 'ok' });
@@ -80,6 +92,9 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     }
     if (auth.reports) {
       app.use('/api/v1/reports', createReportRouter(auth.service, auth.reports, auth.origins));
+    }
+    if (auth.audit) {
+      app.use('/api/v1/audit-logs', createAuditRouter(auth.service, auth.audit, auth.origins));
     }
   }
 

@@ -8,6 +8,7 @@ import { PasswordAdmin } from './PasswordAdmin';
 import { MovementPanel } from '../movements/MovementPanel';
 import { ImportPanel } from '../imports/ImportPanel';
 import { DashboardPanel } from '../reports/DashboardPanel';
+import { AuditPanel } from '../audit/AuditPanel';
 
 export function AuthApp() {
   const [profile, setProfile] = useState<Profile>();
@@ -101,6 +102,9 @@ export function AuthApp() {
                 )}
                 {profile.permissions.includes('users.password.reset') && (
                   <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
+                )}
+                {(profile.permissions.includes('roles.read') || profile.permissions.includes('movements.manage')) && (
+                  <AuditPanel isAdmin={profile.permissions.includes('roles.read')} onExpired={endSession} />
                 )}
               </>
             ) : (
