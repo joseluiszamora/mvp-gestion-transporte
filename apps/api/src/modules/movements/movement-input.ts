@@ -92,6 +92,7 @@ const movementFields = {
   categoryId: uuid,
   paymentMethodId: uuid,
   supplierId: uuid.nullable().optional(),
+  relatedUserId: uuid.nullable().optional(),
   amount: money,
   description: text.nullable().optional(),
   reference: z.string().trim().min(1).max(120).nullable().optional(),

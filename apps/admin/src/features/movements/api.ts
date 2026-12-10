@@ -51,6 +51,7 @@ export type Movement = {
   category: { id: string; name: string; type: MovementType; kind: 'GENERAL' | 'FUEL' | 'PART' };
   paymentMethod: { id: string; name: string };
   supplier: { id: string; name: string } | null;
+  relatedUser: { id: string; name: string; emailNormalized: string } | null;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -87,6 +88,7 @@ export type MovementInput = {
   categoryId: string;
   paymentMethodId: string;
   supplierId: string | null;
+  relatedUserId: string | null;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -159,6 +161,8 @@ function query(filters: MovementFilters, cursor?: string) {
 export const movementApi = {
   list: (filters: MovementFilters, cursor?: string) =>
     authenticatedRequest<MovementPage>(`/movements?${query(filters, cursor)}`),
+  users: () =>
+    authenticatedRequest<{ data: { id: string; name: string; emailNormalized: string }[] }>('/movements/users'),
   detail: (id: string) => authenticatedRequest<Movement>(`/movements/${encodeURIComponent(id)}`),
   create: (id: string, input: MovementInput) => authenticatedRequest<Movement>('/movements', {
     body: { id, ...input },

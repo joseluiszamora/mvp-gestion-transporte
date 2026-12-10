@@ -47,6 +47,9 @@ export function createMovementRouter(
     const filters = movementFilters.parse(request.query);
     response.json(paged(await service.list(response.locals.actor, filters), filters.limit));
   });
+  router.get('/users', async (_request, response) => {
+    response.json({ data: await service.listUsers(response.locals.actor) });
+  });
   router.get('/:id', async (request, response) => {
     response.json(await service.detail(response.locals.actor, id.parse(request.params.id)));
   });

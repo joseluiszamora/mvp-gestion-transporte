@@ -18,7 +18,8 @@ import {
 import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType, PartItemInput } from './api';
 
 type OnExpired = (message: string) => void;
-type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[] };
+type MovementUser = { id: string; name: string; emailNormalized: string };
+type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[]; users: MovementUser[] };
 type SaveMovement = (input: MovementInput, reason?: string) => Promise<void>;
 type PendingAttachment = { id: string; file: File };
 type DraftPartItem = {
@@ -59,6 +60,7 @@ function initialInput(movement?: Movement): MovementInput {
     categoryId: movement?.category.id ?? '',
     paymentMethodId: movement?.paymentMethod.id ?? '',
     supplierId: movement?.supplier?.id ?? null,
+    relatedUserId: movement?.relatedUser?.id ?? null,
     amount: movement?.amount ?? '',
     description: movement?.description ?? null,
     reference: movement?.reference ?? null,
@@ -109,6 +111,7 @@ function MovementEditor({
   const [categoryId, setCategoryId] = useState(defaults.categoryId);
   const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
   const [supplierId, setSupplierId] = useState(defaults.supplierId ?? '');
+  const [relatedUserId, setRelatedUserId] = useState(defaults.relatedUserId ?? '');
   const [vehicleId, setVehicleId] = useState(defaults.vehicleId ?? '');
   const [amount, setAmount] = useState(defaults.amount);
   const [fuelTypeId, setFuelTypeId] = useState(defaults.fuel?.fuelTypeId ?? '');
@@ -274,6 +277,7 @@ function MovementEditor({
       categoryId: String(form.get('categoryId') ?? ''),
       paymentMethodId: String(form.get('paymentMethodId') ?? ''),
       supplierId: String(form.get('supplierId') ?? '').trim() || null,
+      relatedUserId: String(form.get('relatedUserId') ?? '').trim() || null,
       amount: finalAmount,
       description: String(form.get('description') ?? '').trim() || null,
       reference: String(form.get('reference') ?? '').trim() || null,
@@ -450,6 +454,17 @@ function MovementEditor({
             {options.suppliers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </label>
+        <label>Usuario relacionado (opcional)
+          <select name="relatedUserId" value={relatedUserId} onChange={(event) => setRelatedUserId(event.target.value)}>
+            <option value="">Sin usuario relacionado</option>
+            {initial?.relatedUser && !options.users.some((u) => u.id === initial.relatedUser!.id) && (
+              <option value={initial.relatedUser.id}>{initial.relatedUser.name} ({initial.relatedUser.emailNormalized})</option>
+            )}
+            {options.users.map((user) => (
+              <option key={user.id} value={user.id}>{user.name} ({user.emailNormalized})</option>
+            ))}
+          </select>
+        </label>
         <label>Referencia (opcional)
           <input name="reference" type="text" maxLength={120} defaultValue={defaults.reference ?? ''} />
         </label>
@@ -472,7 +487,7 @@ function MovementEditor({
 }
 
 function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
-  const [options, setOptions] = useState<MovementOptions>({ categories: [], paymentMethods: [], suppliers: [] });
+  const [options, setOptions] = useState<MovementOptions>({ categories: [], paymentMethods: [], suppliers: [], users: [] });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleCursor, setVehicleCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -485,13 +500,19 @@ function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
       if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
       else if (!cancelled) setError(errorMessage(failure));
     };
-    const loads = [catalogApi.options().then((catalogs) => {
-      if (!cancelled) setOptions({
-        categories: catalogs.catalogs['financial-categories'],
-        paymentMethods: catalogs.catalogs['payment-methods'],
-        suppliers: catalogs.catalogs.suppliers,
-      });
-    }).catch(report)];
+    const loads = [
+      catalogApi.options().then((catalogs) => {
+        if (!cancelled) setOptions((current) => ({
+          ...current,
+          categories: catalogs.catalogs['financial-categories'],
+          paymentMethods: catalogs.catalogs['payment-methods'],
+          suppliers: catalogs.catalogs.suppliers,
+        }));
+      }).catch(report),
+      movementApi.users().then((usersPage) => {
+        if (!cancelled) setOptions((current) => ({ ...current, users: usersPage.data }));
+      }).catch(report),
+    ];
     if (canReadVehicles) loads.push(vehicleApi.list().then((vehiclePage) => {
       if (!cancelled) {
         setVehicles(vehiclePage.data);
@@ -804,6 +825,7 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
             <div><dt>Método de pago</dt><dd>{selected.paymentMethod.name}</dd></div>
             <div><dt>Vehículo</dt><dd>{selected.vehicle ? `${selected.vehicle.code} · ${selected.vehicle.plate}` : 'General'}</dd></div>
             <div><dt>Proveedor</dt><dd>{selected.supplier?.name ?? 'Sin proveedor'}</dd></div>
+            <div><dt>Usuario relacionado</dt><dd>{selected.relatedUser ? `${selected.relatedUser.name} (${selected.relatedUser.emailNormalized})` : 'Sin usuario'}</dd></div>
             <div><dt>Referencia</dt><dd>{selected.reference ?? 'Sin referencia'}</dd></div>
             <div className="finance-span-two"><dt>Descripción</dt><dd>{selected.description ?? 'Sin descripción'}</dd></div>
             {selected.fuel && (

@@ -30,6 +30,7 @@ const movementView = {
   paymentMethod: { select: { id: true, name: true } },
   vehicle: { select: { id: true, code: true, plate: true } },
   supplier: { select: { id: true, name: true } },
+  relatedUser: { select: { user: { select: { id: true, name: true, emailNormalized: true } } } },
   attachments: { orderBy: { createdAt: 'asc' }, select: { id: true, mime: true, size: true, createdAt: true } },
   items: {
     orderBy: { position: 'asc' },
@@ -88,6 +89,7 @@ function movementJson(row: MovementView) {
     category: row.category,
     paymentMethod: row.paymentMethod,
     supplier: row.supplier,
+    relatedUser: row.relatedUser?.user ?? null,
     attachments: row.attachments.map(({ id, mime, size, createdAt }) => ({ id, mime, size, createdAt: createdAt.toISOString() })),
     items: row.items.map((item) => ({
       id: item.id,
@@ -154,6 +156,7 @@ function creationHash(input: CreateMovement) {
     categoryId: input.categoryId,
     paymentMethodId: input.paymentMethodId,
     supplierId: input.supplierId ?? null,
+    relatedUserId: input.relatedUserId ?? null,
     amount: input.amount.toFixed(2),
     description: input.description ?? null,
     reference: input.reference ?? null,
@@ -256,6 +259,13 @@ async function checkReferences(
     select: { id: true },
   })) {
     throw invalid('Selecciona un proveedor activo de tu empresa.');
+  }
+
+  if (input.relatedUserId && !await tx.companyUser.findFirst({
+    where: { companyId: actor.companyId, userId: input.relatedUserId, active: true, user: { active: true } },
+    select: { id: true },
+  })) {
+    throw invalid('Selecciona un usuario activo de tu empresa.');
   }
 
   if (input.vehicleId && !await tx.vehicle.findUnique({
@@ -517,6 +527,7 @@ async function createInTransaction(
       categoryId: input.categoryId,
       paymentMethodId: input.paymentMethodId,
       supplierId: input.supplierId ?? null,
+      relatedUserId: input.relatedUserId ?? null,
       amount: input.amount,
       description: input.description ?? null,
       reference: input.reference ?? null,
@@ -593,6 +604,7 @@ function commandFrom(row: MovementView) {
     categoryId: row.categoryId,
     paymentMethodId: row.paymentMethodId,
     supplierId: row.supplierId,
+    relatedUserId: row.relatedUserId,
     amount: row.amount.toFixed(2),
     description: row.description,
     reference: row.reference,
@@ -721,6 +733,7 @@ async function updateInTransaction(
       categoryId: candidate.categoryId,
       paymentMethodId: candidate.paymentMethodId,
       supplierId: candidate.supplierId ?? null,
+      relatedUserId: candidate.relatedUserId ?? null,
       amount: candidate.amount,
       description: candidate.description ?? null,
       reference: candidate.reference ?? null,
@@ -1026,6 +1039,16 @@ export function createMovementService(db: PrismaClient) {
       } catch (error) {
         handleWriteError(error);
       }
+    },
+
+    async listUsers(actor: Actor) {
+      const memberships = await db.companyUser.findMany({
+        where: { companyId: actor.companyId, active: true, user: { active: true } },
+        orderBy: { user: { name: 'asc' } },
+        take: 100,
+        select: { user: { select: { id: true, name: true, emailNormalized: true } } },
+      });
+      return memberships.map(({ user }) => user);
     },
 
     async void(actor: Actor, id: string, input: { expectedVersion: number; reason: string }, requestId: string) {
