@@ -22,6 +22,100 @@ type MovementUser = { id: string; name: string; emailNormalized: string };
 type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[]; users: MovementUser[] };
 type SaveMovement = (input: MovementInput, reason?: string) => Promise<void>;
 type PendingAttachment = { id: string; file: File };
+
+function AttachmentItem({
+  attachment,
+  onDownload,
+}: {
+  attachment: Movement['attachments'][number];
+  onDownload: (attachment: Movement['attachments'][number]) => void;
+}) {
+  const isImage = attachment.mime.startsWith('image/');
+  const [url, setUrl] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!isImage) return;
+    let active = true;
+    let objectUrl: string | undefined;
+    void movementApi.downloadAttachment(attachment.id).then((blob) => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [attachment.id, isImage]);
+
+  return (
+    <li className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+      {isImage && (
+        url ? (
+          <button
+            type="button"
+            className="group relative block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-muted/20"
+            onClick={() => setExpanded(true)}
+            aria-label="Ver comprobante en tamaño completo"
+          >
+            <img
+              src={url}
+              alt="Miniatura del comprobante"
+              loading="lazy"
+              className="mx-auto max-h-40 w-full object-contain transition-transform duration-150 group-hover:scale-[1.02]"
+            />
+          </button>
+        ) : failed ? (
+          <p className="text-xs text-muted-foreground">No se pudo cargar la miniatura.</p>
+        ) : (
+          <div className="flex h-28 items-center justify-center rounded-md bg-muted/30 text-xs text-muted-foreground" role="status">
+            Cargando miniatura…
+          </div>
+        )
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">
+          {attachment.mime.split('/')[1]?.toUpperCase()} · {Math.ceil(attachment.size / 1024)} KiB · {new Date(attachment.createdAt).toLocaleDateString('es-BO')}
+        </span>
+        <div className="flex items-center gap-3">
+          {isImage && url && (
+            <button type="button" className="finance-text-button" onClick={() => setExpanded(true)}>
+              Ampliar
+            </button>
+          )}
+          <button type="button" className="finance-text-button" onClick={() => onDownload(attachment)}>
+            Descargar
+          </button>
+        </div>
+      </div>
+      {expanded && url && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista previa del comprobante"
+          onClick={() => setExpanded(false)}
+        >
+          <div className="relative max-h-[90dvh] max-w-4xl overflow-auto rounded-xl border border-border bg-card p-3 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between gap-4">
+              <span className="text-xs text-muted-foreground">
+                {attachment.mime.split('/')[1]?.toUpperCase()} · {Math.ceil(attachment.size / 1024)} KiB
+              </span>
+              <button type="button" className="finance-text-button" onClick={() => setExpanded(false)}>
+                Cerrar
+              </button>
+            </div>
+            <img src={url} alt="Comprobante en tamaño completo" className="max-h-[80dvh] max-w-full rounded-lg object-contain" />
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
 type DraftPartItem = {
   key: string;
   name: string;
@@ -916,11 +1010,14 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
               </div>
             </div>}
             {selected.attachments.length === 0 ? <p className="finance-empty">Todavía no hay comprobantes adjuntos.</p> : (
-              <ul className="finance-attachment-list">
-                {selected.attachments.map((attachment) => <li key={attachment.id}>
-                  <span>{attachment.mime.split('/')[1]?.toUpperCase()} · {Math.ceil(attachment.size / 1024)} KiB · {new Date(attachment.createdAt).toLocaleDateString('es-BO')}</span>
-                  <button className="finance-text-button" onClick={() => void downloadAttachment(attachment)}>Descargar</button>
-                </li>)}
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {selected.attachments.map((attachment) => (
+                  <AttachmentItem
+                    key={attachment.id}
+                    attachment={attachment}
+                    onDownload={(item) => void downloadAttachment(item)}
+                  />
+                ))}
               </ul>
             )}
           </div>
