@@ -2,75 +2,111 @@
 
 :root {
   color-scheme: light dark;
-  --background: light-dark(#f4f8f6, #102320);
-  --foreground: light-dark(#142b26, #edf7f3);
-  --muted-foreground: light-dark(#425e55, #b9d1c9);
+  --background: light-dark(#f8faf9, #0b1412);
+  --foreground: light-dark(#0f1d1a, #edf5f2);
+  --card: light-dark(#ffffff, #111e1b);
+  --card-foreground: light-dark(#0f1d1a, #edf5f2);
+  --primary: light-dark(#0f766e, #14b8a6);
+  --primary-foreground: light-dark(#ffffff, #042f2e);
+  --secondary: light-dark(#edf4f2, #192b27);
+  --secondary-foreground: light-dark(#134e4a, #ccfbf1);
+  --muted: light-dark(#f1f5f4, #162622);
+  --muted-foreground: light-dark(#4d635d, #94afa7);
+  --accent: light-dark(#e6f4f1, #1b312c);
+  --accent-foreground: light-dark(#0f4c46, #d1fae5);
+  --destructive: light-dark(#dc2626, #f87171);
+  --destructive-foreground: #ffffff;
+  --border: light-dark(#dde7e4, #223832);
+  --input: light-dark(#cbd8d4, #2a453e);
+  --ring: light-dark(#0f766e, #2dd4bf);
+}
+
+:root.light {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 @layer base {
+  * {
+    @apply border-border;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
 @layer components {
   .auth-card {
-    @apply min-w-0 rounded-2xl border border-current/15 p-6 shadow-sm sm:p-8;
-    background: light-dark(#ffffff, #152e29);
+    @apply min-w-0 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-8;
   }
 
   .auth-card label, .auth-card dt {
-    @apply block text-sm font-medium;
+    @apply block text-sm font-medium text-foreground;
   }
 
   .auth-card input:not([type="checkbox"]), .auth-card select {
-    @apply mt-2 block w-full rounded-lg border border-current/30 bg-transparent px-3 py-2.5;
+    @apply mt-1.5 block h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .auth-card .catalog-check {
-    @apply m-0 size-4 accent-[#176454];
+    @apply m-0 size-4 accent-primary;
   }
 
   .auth-card label:has(.catalog-check) {
-    @apply flex items-center;
+    @apply flex items-center gap-2;
   }
 
   .auth-card select {
-    background: light-dark(#ffffff, #152e29);
+    @apply bg-card;
   }
 
   .auth-submit {
-    @apply w-full rounded-lg bg-[#176454] px-4 py-3 font-semibold text-white disabled:opacity-50;
+    @apply inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50;
   }
 
   .auth-link {
-    @apply text-sm font-medium underline underline-offset-4 disabled:opacity-50;
-  }
-
-  .auth-card :is(input, button, select):focus-visible {
-    @apply outline-2 outline-offset-2 outline-current;
+    @apply cursor-pointer text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80 disabled:opacity-50;
   }
 
   .finance-panel {
-    @apply mt-8 min-w-0 border-t border-current/15 pt-6 text-left;
+    @apply min-w-0 rounded-xl border border-border bg-card p-5 text-left text-card-foreground shadow-xs sm:p-6;
   }
 
   .finance-panel h2 {
-    @apply text-2xl font-semibold tracking-tight;
+    @apply text-xl font-semibold tracking-tight;
   }
 
   .finance-panel h3 {
-    @apply text-lg font-semibold;
+    @apply text-base font-semibold;
   }
 
   .finance-panel h4 {
-    @apply font-semibold;
+    @apply text-sm font-semibold;
   }
 
   .finance-heading {
@@ -78,7 +114,7 @@
   }
 
   .finance-eyebrow {
-    @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+    @apply text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground;
   }
 
   .finance-hint {
@@ -86,63 +122,63 @@
   }
 
   .finance-panel label {
-    @apply block text-sm font-medium;
+    @apply block text-sm font-medium text-foreground;
   }
 
   .finance-panel input:not([type="checkbox"]), .finance-panel select, .finance-panel textarea {
-    @apply mt-2 block w-full rounded-lg border border-current/25 bg-transparent px-3 py-2.5;
+    @apply mt-1.5 block w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+
+  .finance-panel input:not([type="checkbox"]), .finance-panel select {
+    @apply h-10;
   }
 
   .finance-panel select {
-    background: light-dark(#ffffff, #152e29);
-  }
-
-  .finance-panel :is(input, button, select, textarea):focus-visible {
-    @apply outline-2 outline-offset-2 outline-current;
+    @apply bg-card;
   }
 
   .finance-primary, .finance-secondary, .finance-danger {
-    @apply inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
   }
 
   .finance-primary {
-    @apply bg-[#176454] text-white;
+    @apply bg-primary text-primary-foreground shadow-xs hover:bg-primary/90;
   }
 
   .finance-secondary {
-    @apply border border-current/25 bg-transparent;
+    @apply border border-border bg-card text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground;
   }
 
   .finance-danger {
-    @apply border border-red-600/50 bg-red-600/10 text-red-800 dark:text-red-200;
+    @apply border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15;
   }
 
   .finance-text-button, .finance-row-link {
-    @apply text-sm font-semibold text-[#176454] underline underline-offset-4 dark:text-emerald-300;
+    @apply cursor-pointer text-sm font-medium text-primary underline-offset-4 hover:underline;
   }
 
   .finance-alert, .finance-success, .finance-empty {
-    @apply mt-4 rounded-xl p-3 text-sm;
+    @apply mt-4 rounded-lg border px-4 py-3 text-sm;
   }
 
   .finance-alert {
-    @apply bg-red-500/10 text-red-900 dark:text-red-200;
+    @apply border-destructive/40 bg-destructive/10 text-destructive;
   }
 
   .finance-success {
-    @apply bg-emerald-500/10 text-emerald-900 dark:text-emerald-200;
+    @apply border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200;
   }
 
   .finance-empty {
-    @apply border border-dashed border-current/20 text-muted-foreground;
+    @apply border-dashed border-border bg-muted/30 text-muted-foreground;
   }
 
   .finance-filters {
-    @apply mt-5 grid grid-cols-1 items-end gap-3 rounded-xl border border-current/15 p-4 sm:grid-cols-2 lg:grid-cols-4;
+    @apply mt-4 grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-4;
   }
 
   .finance-table-scroll {
-    @apply mt-4 overflow-x-auto rounded-xl border border-current/15;
+    @apply mt-4 overflow-x-auto rounded-lg border border-border;
   }
 
   .finance-table {
@@ -150,11 +186,15 @@
   }
 
   .finance-table th, .finance-table td {
-    @apply border-b border-current/10 px-3 py-3 text-left;
+    @apply border-b border-border px-3 py-2.5 text-left;
   }
 
   .finance-table th {
-    @apply bg-current/5 text-xs font-semibold uppercase tracking-wide;
+    @apply bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground;
+  }
+
+  .finance-table tbody tr {
+    @apply transition-colors hover:bg-muted/40;
   }
 
   .finance-table tr:last-child td {
@@ -166,20 +206,19 @@
   }
 
   .finance-status {
-    @apply inline-flex rounded-full px-2.5 py-1 text-xs font-semibold;
+    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold;
   }
 
   .finance-status-active {
-    @apply bg-emerald-500/15 text-emerald-900 dark:text-emerald-200;
+    @apply border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300;
   }
 
   .finance-status-voided {
-    @apply bg-red-500/10 text-red-900 dark:text-red-200;
+    @apply border-destructive/30 bg-destructive/15 text-destructive;
   }
 
   .finance-detail, .finance-editor {
-    @apply mt-5 rounded-2xl border border-current/15 p-4 sm:p-5;
-    background: light-dark(#ffffff, #152e29);
+    @apply mt-5 rounded-xl border border-border bg-background/60 p-4 sm:p-5;
   }
 
   .finance-detail-grid, .finance-form-grid {
@@ -187,19 +226,15 @@
   }
 
   .finance-detail-grid dt {
-    @apply text-xs font-semibold uppercase tracking-wide text-muted-foreground;
+    @apply text-xs font-semibold uppercase tracking-wider text-muted-foreground;
   }
 
   .finance-detail-grid dd {
-    @apply mt-1 break-words text-sm;
+    @apply mt-1 break-words text-sm font-medium;
   }
 
   .finance-span-two {
     @apply sm:col-span-2;
-  }
-
-  .finance-editor {
-    @apply mt-5;
   }
 
   .finance-form-grid {
@@ -207,7 +242,7 @@
   }
 
   .finance-actions, .finance-void-form {
-    @apply mt-4 flex flex-wrap items-end gap-3;
+    @apply mt-4 flex flex-wrap items-end gap-2.5;
   }
 
   .finance-void-form label {
@@ -219,11 +254,11 @@
   }
 
   .finance-attachments {
-    @apply mt-5 border-t border-current/10 pt-4;
+    @apply mt-5 border-t border-border pt-4;
   }
 
   .finance-attachment-list {
-    @apply mt-3 divide-y divide-current/10 rounded-lg border border-current/10 px-3;
+    @apply mt-3 divide-y divide-border rounded-lg border border-border bg-card px-3;
   }
 
   .finance-attachment-list li {
@@ -239,10 +274,10 @@
   }
 
   .finance-file-label:focus-within {
-    @apply outline-2 outline-offset-2 outline-current;
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   .finance-pending-upload {
-    @apply mt-4 rounded-xl border border-current/15 bg-current/5 p-3 text-sm;
+    @apply mt-4 rounded-lg border border-border bg-muted/40 p-3 text-sm;
   }
 }

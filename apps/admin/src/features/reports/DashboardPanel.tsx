@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { FileSpreadsheet, FileText, Percent, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { Alert } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { ApiError, errorMessage } from '../auth/api';
 import { reportApi } from './api';
 import type { DashboardReport, ReportFilters } from './api';
@@ -69,72 +76,132 @@ export function DashboardPanel({
   }
 
   return (
-    <section className="finance-panel mt-6" aria-labelledby="dashboard-title">
-      <div className="finance-heading">
-        <div>
-          <p className="finance-eyebrow">Resumen financiero · Solo movimientos activos</p>
-          <h2 id="dashboard-title">Dashboard y reportes</h2>
-        </div>
-        {canExport && (
-          <div className="finance-actions">
-            <button className="finance-secondary" type="button" disabled={exportBusy} onClick={() => void download('xlsx')}>
-              Exportar XLSX
-            </button>
-            <button className="finance-secondary" type="button" disabled={exportBusy} onClick={() => void download('pdf')}>
-              Exportar PDF
-            </button>
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Resumen financiero · Solo activos</p>
+            <CardTitle className="mt-1 text-2xl">Dashboard y reportes</CardTitle>
+            <CardDescription className="mt-1">Indicadores conciliados exactamente en BOB con gastos generales separados.</CardDescription>
           </div>
-        )}
-      </div>
-
-      <form className="finance-filters" onSubmit={applyFilters}>
-        <label>Desde<input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
-        <label>Hasta<input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
-        <button className="finance-secondary" disabled={busy}>{busy ? 'Actualizando…' : 'Actualizar'}</button>
-      </form>
-
-      {error && <p className="finance-alert" role="alert">{error}</p>}
-      {!report && busy && <p role="status">Cargando indicadores…</p>}
-
-      {report && (
-        <div className="mt-4 space-y-4">
-          <dl className="finance-detail-grid">
-            <div><dt>Ingresos (BOB)</dt><dd>{report.kpis.totalIncome}</dd></div>
-            <div><dt>Egresos (BOB)</dt><dd>{report.kpis.totalExpense}</dd></div>
-            <div><dt>Flujo neto (BOB)</dt><dd>{report.kpis.netCashFlow}</dd></div>
-            <div><dt>Margen de caja</dt><dd>{report.kpis.cashMarginPercent !== null ? `${report.kpis.cashMarginPercent}%` : 'N/A'}</dd></div>
-            <div><dt>Gastos vehiculares (BOB)</dt><dd>{report.kpis.vehicleExpense}</dd></div>
-            <div><dt>Gastos generales separados (BOB)</dt><dd>{report.kpis.generalExpense}</dd></div>
-            <div><dt>Combustible (BOB)</dt><dd>{report.fuel.totalSpend} ({report.fuel.detailedCount} con detalle · {report.fuel.withoutDetailCount} sin detalle)</dd></div>
-            <div><dt>Repuestos (BOB)</dt><dd>{report.parts.totalSpend} ({report.parts.itemsCount} ítems · {report.parts.withoutDetailCount} sin detalle)</dd></div>
-          </dl>
-
-          {report.byVehicle.length > 0 && (
-            <div className="finance-table-scroll">
-              <table className="finance-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Vehículo</th>
-                    <th scope="col" className="finance-number">Ingresos</th>
-                    <th scope="col" className="finance-number">Egresos</th>
-                    <th scope="col" className="finance-number">Flujo neto</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.byVehicle.map((v) => (
-                    <tr key={v.id}>
-                      <td>{v.code} · {v.plate}</td>
-                      <td className="finance-number">{v.incomeTotal}</td>
-                      <td className="finance-number">{v.expenseTotal}</td>
-                      <td className="finance-number">{v.netTotal}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {canExport && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" disabled={exportBusy} onClick={() => void download('xlsx')}>
+                <FileSpreadsheet className="size-4" />
+                Exportar XLSX
+              </Button>
+              <Button variant="outline" size="sm" disabled={exportBusy} onClick={() => void download('pdf')}>
+                <FileText className="size-4" />
+                Exportar PDF
+              </Button>
             </div>
           )}
-        </div>
+        </CardHeader>
+        <CardContent>
+          <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3" onSubmit={applyFilters}>
+            <div className="space-y-1.5">
+              <Label htmlFor="dash-from">Desde</Label>
+              <Input id="dash-from" name="from" type="date" defaultValue={filters.from ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dash-to">Hasta</Label>
+              <Input id="dash-to" name="to" type="date" defaultValue={filters.to ?? ''} />
+            </div>
+            <Button variant="secondary" disabled={busy}>
+              {busy ? 'Actualizando…' : 'Actualizar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {!report && busy && <p className="text-sm text-muted-foreground" role="status">Cargando indicadores…</p>}
+
+      {report && (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardDescription>Ingresos (BOB)</CardDescription>
+                <TrendingUp className="size-4 text-emerald-600 dark:text-emerald-400" />
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold tabular-nums">{report.kpis.totalIncome}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Servicio: {report.byIncomeMode.service.total} · Jornada: {report.byIncomeMode.daily.total}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardDescription>Egresos (BOB)</CardDescription>
+                <TrendingDown className="size-4 text-destructive" />
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold tabular-nums">{report.kpis.totalExpense}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Vehicular: {report.kpis.vehicleExpense} · General: {report.kpis.generalExpense}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardDescription>Flujo neto (BOB)</CardDescription>
+                <Wallet className="size-4 text-primary" />
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold tabular-nums">{report.kpis.netCashFlow}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{report.kpis.movementsCount} movimientos activos</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardDescription>Margen de caja</CardDescription>
+                <Percent className="size-4 text-primary" />
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold tabular-nums">
+                  {report.kpis.cashMarginPercent !== null ? `${report.kpis.cashMarginPercent}%` : 'N/A'}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Combustible: {report.fuel.totalSpend} · Repuestos: {report.parts.totalSpend}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {report.byVehicle.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Resumen por vehículo</CardTitle>
+                <CardDescription>Solo movimientos vehiculares (gastos generales de {report.kpis.generalExpense} BOB se mantienen separados).</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Vehículo</TableHead>
+                      <TableHead className="text-right">Ingresos</TableHead>
+                      <TableHead className="text-right">Egresos</TableHead>
+                      <TableHead className="text-right">Flujo neto</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {report.byVehicle.map((v) => (
+                      <TableRow key={v.id}>
+                        <TableCell className="font-medium">{v.code} · {v.plate}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{v.incomeTotal}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{v.expenseTotal}</TableCell>
+                        <TableCell className="text-right font-mono font-semibold tabular-nums">{v.netTotal}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
-    </section>
+    </div>
   );
 }

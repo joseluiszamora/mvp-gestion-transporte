@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Alert } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Select } from '../../components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { ApiError, errorMessage } from '../auth/api';
 import { auditApi } from './api';
 import type { AuditFilters, AuditLogEntry } from './api';
@@ -51,74 +59,79 @@ export function AuditPanel({
   }
 
   return (
-    <section className="finance-panel mt-6" aria-labelledby="audit-title">
-      <div className="finance-heading">
-        <div>
-          <p className="finance-eyebrow">Registro inmutable · Solo lectura</p>
-          <h2 id="audit-title">Bitácora de auditoría</h2>
-          <p className="finance-hint">
-            {isAdmin
-              ? 'Eventos de acceso, finanzas, vehículos, catálogos e importaciones de la empresa.'
-              : 'Cambios financieros auditados de la empresa.'}
-          </p>
-        </div>
-      </div>
+    <Card>
+      <CardHeader>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registro inmutable · Solo lectura</p>
+        <CardTitle className="text-2xl">Bitácora de auditoría</CardTitle>
+        <CardDescription>
+          {isAdmin
+            ? 'Eventos de acceso, finanzas, vehículos, catálogos e importaciones de la empresa.'
+            : 'Cambios financieros auditados de la empresa.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form className="grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-5" onSubmit={applyFilters}>
+          {isAdmin && (
+            <div className="space-y-1.5">
+              <Label htmlFor="audit-entity">Entidad</Label>
+              <Select id="audit-entity" name="entityType" defaultValue={filters.entityType ?? ''}>
+                <option value="">Todas</option>
+                <option value="financial-movement">Movimientos</option>
+                <option value="import-batch">Importaciones</option>
+                <option value="vehicle">Vehículos</option>
+                <option value="user">Usuarios / Acceso</option>
+              </Select>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-action">Acción</Label>
+            <Input id="audit-action" name="action" type="text" placeholder="Ej. MOVEMENT_CREATED" defaultValue={filters.action ?? ''} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-from">Desde</Label>
+            <Input id="audit-from" name="from" type="date" defaultValue={filters.from ?? ''} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-to">Hasta</Label>
+            <Input id="audit-to" name="to" type="date" defaultValue={filters.to ?? ''} />
+          </div>
+          <Button variant="secondary" disabled={busy}>{busy ? 'Cargando…' : 'Filtrar'}</Button>
+        </form>
 
-      <form className="finance-filters" onSubmit={applyFilters}>
-        {isAdmin && (
-          <label>Entidad
-            <select name="entityType" defaultValue={filters.entityType ?? ''}>
-              <option value="">Todas</option>
-              <option value="financial-movement">Movimientos</option>
-              <option value="import-batch">Importaciones</option>
-              <option value="vehicle">Vehículos</option>
-              <option value="user">Usuarios / Acceso</option>
-            </select>
-          </label>
-        )}
-        <label>Acción
-          <input name="action" type="text" placeholder="Ej. MOVEMENT_CREATED" defaultValue={filters.action ?? ''} />
-        </label>
-        <label>Desde<input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
-        <label>Hasta<input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
-        <button className="finance-secondary" disabled={busy}>{busy ? 'Cargando…' : 'Filtrar'}</button>
-      </form>
+        {error && <Alert variant="destructive">{error}</Alert>}
+        {rows.length === 0 && !busy && <p className="finance-empty">No hay eventos de auditoría para estos filtros.</p>}
 
-      {error && <p className="finance-alert" role="alert">{error}</p>}
-      {rows.length === 0 && !busy && <p className="finance-empty">No hay eventos de auditoría para estos filtros.</p>}
-
-      {rows.length > 0 && (
-        <div className="finance-table-scroll mt-3">
-          <table className="finance-table">
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Actor</th>
-                <th scope="col">Acción</th>
-                <th scope="col">Entidad</th>
-                <th scope="col">Motivo</th>
-              </tr>
-            </thead>
-            <tbody>
+        {rows.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead>Acción</TableHead>
+                <TableHead>Entidad</TableHead>
+                <TableHead>Motivo</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{new Date(entry.createdAt).toLocaleString('es-BO')}</td>
-                  <td>{entry.actor?.name ?? 'Sistema'}</td>
-                  <td><code>{entry.action}</code></td>
-                  <td>{entry.entityType}</td>
-                  <td>{entry.reason ?? '—'}</td>
-                </tr>
+                <TableRow key={entry.id}>
+                  <TableCell className="whitespace-nowrap text-xs">{new Date(entry.createdAt).toLocaleString('es-BO')}</TableCell>
+                  <TableCell className="font-medium">{entry.actor?.name ?? 'Sistema'}</TableCell>
+                  <TableCell><Badge variant="outline" className="font-mono">{entry.action}</Badge></TableCell>
+                  <TableCell className="text-muted-foreground">{entry.entityType}</TableCell>
+                  <TableCell>{entry.reason ?? '—'}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableBody>
+          </Table>
+        )}
 
-      {nextCursor && (
-        <button className="finance-secondary finance-more" type="button" disabled={busy} onClick={() => void load(filters, nextCursor)}>
-          {busy ? 'Cargando…' : 'Ver más eventos'}
-        </button>
-      )}
-    </section>
+        {nextCursor && (
+          <Button variant="outline" disabled={busy} onClick={() => void load(filters, nextCursor)}>
+            {busy ? 'Cargando…' : 'Ver más eventos'}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 }

@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Download, Upload } from 'lucide-react';
+import { Alert } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { ApiError, errorMessage } from '../auth/api';
 import { importApi } from './api';
 import type { ImportBatchSummary, ImportPreviewResponse } from './api';
@@ -97,101 +103,117 @@ export function ImportPanel({ onExpired }: { onExpired: (message: string) => voi
   }
 
   return (
-    <section className="finance-panel mt-6" aria-labelledby="import-title">
-      <div className="finance-heading">
-        <div>
-          <p className="finance-eyebrow">Histórico · Solo administrador</p>
-          <h2 id="import-title">Importación Excel (.xlsx)</h2>
-          <p className="finance-hint">Descarga la plantilla, revisa errores/advertencias por fila y confirma el lote atómico (máximo 4 MiB y 5000 filas).</p>
-        </div>
-        <div className="finance-actions">
-          <button className="finance-secondary" type="button" disabled={busy} onClick={() => void downloadTemplate()}>
-            Descargar plantilla
-          </button>
-          <label className="finance-primary finance-file-label">
-            {busy ? 'Procesando…' : 'Cargar .xlsx'}
-            <input
-              type="file"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file) void uploadPreview(file);
-              }}
-            />
-          </label>
-        </div>
-      </div>
-
-      {error && <p className="finance-alert" role="alert">{error}</p>}
-      {message && <p className="finance-success" role="status">{message}</p>}
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Histórico · Solo administrador</p>
+            <CardTitle className="mt-1 text-2xl">Importación Excel (.xlsx)</CardTitle>
+            <CardDescription className="mt-1">Descarga la plantilla, valida fila por fila y confirma atómicamente (máximo 4 MiB y 5000 filas).</CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadTemplate()}>
+              <Download className="size-4" />
+              Plantilla .xlsx
+            </Button>
+            <label className="finance-primary finance-file-label h-9 px-3 text-xs">
+              <Upload className="size-4" />
+              {busy ? 'Procesando…' : 'Cargar .xlsx'}
+              <input
+                type="file"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void uploadPreview(file);
+                }}
+              />
+            </label>
+          </div>
+        </CardHeader>
+        {(error || message) && (
+          <CardContent className="space-y-3">
+            {error && <Alert variant="destructive">{error}</Alert>}
+            {message && <Alert variant="success">{message}</Alert>}
+          </CardContent>
+        )}
+      </Card>
 
       {preview && (
-        <div className="finance-detail mt-4">
-          <div className="finance-heading">
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="finance-eyebrow">Lote · {preview.batch.filename}</p>
-              <h3>
+              <CardTitle>Vista previa · {preview.batch.filename}</CardTitle>
+              <CardDescription className="mt-1">
                 {preview.batch.rowCount} fila(s) · {preview.batch.errorCount} error(es) · {preview.batch.warningCount} advertencia(s)
-              </h3>
+              </CardDescription>
             </div>
             {!preview.alreadyCommitted && preview.batch.errorCount === 0 && (
-              <button className="finance-primary" type="button" disabled={busy} onClick={() => void confirmCommit()}>
+              <Button disabled={busy} onClick={() => void confirmCommit()}>
+                <CheckCircle2 className="size-4" />
                 {busy ? 'Confirmando…' : 'Confirmar lote'}
-              </button>
+              </Button>
             )}
-          </div>
-          <div className="finance-table-scroll mt-3">
-            <table className="finance-table">
-              <thead>
-                <tr>
-                  <th scope="col">Fila</th>
-                  <th scope="col">ID externo</th>
-                  <th scope="col">Detalle</th>
-                  <th scope="col" className="finance-number">Importe</th>
-                  <th scope="col">Validación</th>
-                </tr>
-              </thead>
-              <tbody>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fila</TableHead>
+                  <TableHead>ID externo</TableHead>
+                  <TableHead>Detalle</TableHead>
+                  <TableHead className="text-right">Importe</TableHead>
+                  <TableHead>Estado</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {preview.rows.slice(0, 100).map((row) => (
-                  <tr key={row.rowNumber}>
-                    <td>{row.rowNumber}</td>
-                    <td>{row.externalId ?? '—'}</td>
-                    <td>
+                  <TableRow key={row.rowNumber}>
+                    <TableCell>{row.rowNumber}</TableCell>
+                    <TableCell className="font-mono text-xs">{row.externalId ?? '—'}</TableCell>
+                    <TableCell>
                       {row.normalized
                         ? `${row.normalized.operationDate} · ${row.normalized.type} · ${row.normalized.categoryName}${row.normalized.importedWithoutDetail ? ' (sin detalle)' : ''}`
                         : 'Fila con errores'}
-                    </td>
-                    <td className="finance-number">{row.normalized?.amount ?? '—'}</td>
-                    <td>
-                      {row.errors.length > 0 && <span className="text-red-600 dark:text-red-400">{row.errors.join(' ')}</span>}
-                      {row.errors.length === 0 && row.warnings.length > 0 && <span className="text-amber-600 dark:text-amber-400">{row.warnings.join(' ')}</span>}
-                      {row.errors.length === 0 && row.warnings.length === 0 && <span>OK</span>}
-                    </td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{row.normalized?.amount ?? '—'}</TableCell>
+                    <TableCell>
+                      {row.errors.length > 0 && <Badge variant="destructive">{row.errors.join(' ')}</Badge>}
+                      {row.errors.length === 0 && row.warnings.length > 0 && <Badge variant="warning">{row.warnings.join(' ')}</Badge>}
+                      {row.errors.length === 0 && row.warnings.length === 0 && <Badge variant="success">OK</Badge>}
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
 
       {batches.length > 0 && (
-        <div className="mt-4">
-          <h3 className="mb-2 text-sm font-semibold">Lotes recientes</h3>
-          <ul className="finance-attachment-list">
+        <Card>
+          <CardHeader>
+            <CardTitle>Lotes recientes</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
             {batches.slice(0, 5).map((batch) => (
-              <li key={batch.id}>
-                <span>
-                  {batch.filename} · {batch.rowCount} fila(s) · {batch.status === 'COMMITTED' ? 'Confirmado' : 'Vista previa'}
-                </span>
-                <span>{new Date(batch.createdAt).toLocaleDateString('es-BO')}</span>
-              </li>
+              <div key={batch.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">{batch.filename}</span>
+                  <span className="text-xs text-muted-foreground">{batch.rowCount} fila(s)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={batch.status === 'COMMITTED' ? 'success' : 'secondary'}>
+                    {batch.status === 'COMMITTED' ? 'Confirmado' : 'Vista previa'}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">{new Date(batch.createdAt).toLocaleDateString('es-BO')}</span>
+                </div>
+              </div>
             ))}
-          </ul>
-        </div>
+          </CardContent>
+        </Card>
       )}
-    </section>
+    </div>
   );
 }
