@@ -1,5 +1,10 @@
 # Changelog
 
+## Validada en desarrollo — TASK-015 (Dashboard y reportes)
+
+- Endpoints `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`) con conciliación exacta (`Prisma.Decimal`), solo movimientos `ACTIVE`, gastos generales separados sin distribución automática, margen `null` ante ingresos cero, neutralización de fórmulas en XLSX y permisos por rol (`read_all` exporta, `read_own` acotado con `403` en exportación).
+- Panel web `DashboardPanel` en `apps/admin` y suite de integración `test:reports` añadida a CI; validada con `npm run lint`, `typecheck`, `test` (5/5), `build` y `test:reports` en PostgreSQL 17.
+
 ## Validada en desarrollo — TASK-014 (Importación Excel)
 
 - Migración aditiva `20261209223000_excel_imports`: `import_batches`, `import_rows`, `financial_movements.external_id` (único parcial por empresa), `financial_movements.imported_without_detail` y permiso `imports.manage` (solo `ADMIN`).

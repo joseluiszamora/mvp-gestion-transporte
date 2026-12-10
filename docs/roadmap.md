@@ -30,7 +30,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-012 | Combustible | 009,010,011 | Validada en desarrollo |
 | TASK-013 | Repuestos | 009,010,011 | Validada en desarrollo |
 | TASK-014 | Importación Excel | 009,012,013 | Validada en desarrollo |
-| TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
+| TASK-015 | Dashboard y reportes | 010,012,013,014 | Validada en desarrollo |
 | TASK-016 | Auditoría y hardening | 015 | Pendiente |
 | TASK-017 | Preparación producción | 016 | Pendiente |
 
@@ -48,6 +48,8 @@ TASK-012 quedó validada en desarrollo con detalle 1:1 en `fuel_records`, enlace
 
 TASK-013 quedó validada en desarrollo con migración aditiva `20261209213000_financial_movement_items`, compras multiítem de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales y total exactos *half-up* (`Decimal`/`BigInt`), idempotencia de reintentos, corrección versionada auditada, anulación histórica y formularios web y móvil offline. Verificada con 13 migraciones en PostgreSQL 17 local, 8 suites de integración (10/10, incluida `test:parts` en CI), `npm run lint`/`typecheck`/`test`/`build` y Flutter 3.47.6 (`analyze` 0 avisos, 19/19 pruebas); integrada en `main` y migrada a Neon (13/13).
 
-TASK-014 quedó validada en desarrollo con migración aditiva `20261209223000_excel_imports` (`import_batches`, `import_rows`, `external_id`, `imported_without_detail`, permiso `imports.manage`), endpoints `/api/v1/imports` (`template`, `preview`, `commit`, listado), panel web `ImportPanel` y suite `test:imports` en CI. Verificada con 14 migraciones en PostgreSQL 17 local, 9 suites de integración (11/11) y `npm run lint`/`typecheck`/`test`/`build`.
+TASK-014 quedó validada en desarrollo con migración aditiva `20261209223000_excel_imports` (`import_batches`, `import_rows`, `external_id`, `imported_without_detail`, permiso `imports.manage`), endpoints `/api/v1/imports` (`template`, `preview`, `commit`, listado), panel web `ImportPanel` y suite `test:imports` en CI. Verificada con 14 migraciones en PostgreSQL 17 local, 9 suites de integración (11/11) y `npm run lint`/`typecheck`/`test`/`build`; integrada en `main` y migrada a Neon (14/14).
+
+TASK-015 quedó validada en desarrollo con `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`), conciliación exacta con `Prisma.Decimal`, gastos generales separados, margen `null` sin división por cero, panel web `DashboardPanel` y suite `test:reports` en CI (sin cambios de esquema). Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:reports` en PostgreSQL 17.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

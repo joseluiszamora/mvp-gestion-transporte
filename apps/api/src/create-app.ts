@@ -16,6 +16,8 @@ import type { MovementService } from './modules/movements/movement-service.js';
 import { createFuelRouter } from './modules/fuel/fuel-router.js';
 import { createImportRouter } from './modules/imports/import-router.js';
 import type { ImportService } from './modules/imports/import-service.js';
+import { createReportRouter } from './modules/reports/report-router.js';
+import type { ReportService } from './modules/reports/report-service.js';
 
 export type AuthOptions = {
   service: AuthService;
@@ -27,6 +29,7 @@ export type AuthOptions = {
   movements?: MovementService;
   movementAttachments?: MovementAttachments;
   imports?: ImportService;
+  reports?: ReportService;
 };
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
@@ -74,6 +77,9 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     }
     if (auth.imports) {
       app.use('/api/v1/imports', createImportRouter(auth.service, auth.imports, auth.origins));
+    }
+    if (auth.reports) {
+      app.use('/api/v1/reports', createReportRouter(auth.service, auth.reports, auth.origins));
     }
   }
 
