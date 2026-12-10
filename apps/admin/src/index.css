@@ -2,22 +2,25 @@
 
 :root {
   color-scheme: light dark;
-  --background: light-dark(#f8faf9, #0b1412);
-  --foreground: light-dark(#0f1d1a, #edf5f2);
-  --card: light-dark(#ffffff, #111e1b);
-  --card-foreground: light-dark(#0f1d1a, #edf5f2);
+  --background: light-dark(#f8fafc, #09090b);
+  --foreground: light-dark(#09090b, #fafafa);
+  --card: light-dark(#ffffff, #0f1115);
+  --card-foreground: light-dark(#09090b, #fafafa);
+  --sidebar: light-dark(#ffffff, #0c0e12);
+  --sidebar-foreground: light-dark(#3f3f46, #d4d4d8);
+  --sidebar-accent: light-dark(#f4f4f5, #181b22);
   --primary: light-dark(#0f766e, #14b8a6);
   --primary-foreground: light-dark(#ffffff, #042f2e);
-  --secondary: light-dark(#edf4f2, #192b27);
-  --secondary-foreground: light-dark(#134e4a, #ccfbf1);
-  --muted: light-dark(#f1f5f4, #162622);
-  --muted-foreground: light-dark(#4d635d, #94afa7);
-  --accent: light-dark(#e6f4f1, #1b312c);
-  --accent-foreground: light-dark(#0f4c46, #d1fae5);
-  --destructive: light-dark(#dc2626, #f87171);
+  --secondary: light-dark(#f4f4f5, #1c1f26);
+  --secondary-foreground: light-dark(#18181b, #fafafa);
+  --muted: light-dark(#f4f4f5, #181b22);
+  --muted-foreground: light-dark(#71717a, #a1a1aa);
+  --accent: light-dark(#f4f4f5, #1c1f26);
+  --accent-foreground: light-dark(#18181b, #fafafa);
+  --destructive: light-dark(#dc2626, #ef4444);
   --destructive-foreground: #ffffff;
-  --border: light-dark(#dde7e4, #223832);
-  --input: light-dark(#cbd8d4, #2a453e);
+  --border: light-dark(#e4e4e7, #242731);
+  --input: light-dark(#d4d4d8, #2c303c);
   --ring: light-dark(#0f766e, #2dd4bf);
 }
 
@@ -34,6 +37,9 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -56,13 +62,14 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
 @layer components {
   .auth-card {
-    @apply min-w-0 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-8;
+    @apply min-w-0 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xs sm:p-6;
   }
 
   .auth-card label, .auth-card dt {
@@ -86,7 +93,7 @@
   }
 
   .auth-submit {
-    @apply inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50;
   }
 
   .auth-link {
@@ -114,7 +121,7 @@
   }
 
   .finance-eyebrow {
-    @apply text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground;
+    @apply text-xs font-medium uppercase tracking-wider text-muted-foreground;
   }
 
   .finance-hint {
@@ -138,7 +145,7 @@
   }
 
   .finance-primary, .finance-secondary, .finance-danger {
-    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
   }
 
   .finance-primary {
@@ -174,7 +181,7 @@
   }
 
   .finance-filters {
-    @apply mt-4 grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-4;
+    @apply mt-4 grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-4;
   }
 
   .finance-table-scroll {
@@ -218,7 +225,7 @@
   }
 
   .finance-detail, .finance-editor {
-    @apply mt-5 rounded-xl border border-border bg-background/60 p-4 sm:p-5;
+    @apply mt-5 rounded-xl border border-border bg-background/70 p-4 sm:p-5;
   }
 
   .finance-detail-grid, .finance-form-grid {

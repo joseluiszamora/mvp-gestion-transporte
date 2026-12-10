@@ -5,19 +5,26 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Menu,
   Moon,
+  PanelLeft,
   Receipt,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
   Truck,
+  X,
 } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
+import { Avatar } from '../../components/ui/avatar';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { CommandMenu } from '../../components/ui/command-menu';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Separator } from '../../components/ui/separator';
 import { cn } from '../../lib/utils';
 import { AuditPanel } from '../audit/AuditPanel';
 import { CatalogAdmin } from '../catalogs/CatalogAdmin';
@@ -30,6 +37,23 @@ import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
 type SectionId = 'dashboard' | 'movements' | 'vehicles' | 'imports' | 'catalogs' | 'audit' | 'users';
+type NavGroup = 'Principal' | 'Operación' | 'Administración';
+
+type NavItem = {
+  id: SectionId;
+  label: string;
+  group: NavGroup;
+  icon: typeof LayoutDashboard;
+};
+
+function initialsFrom(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'US';
+}
 
 export function AuthApp() {
   const [profile, setProfile] = useState<Profile>();
@@ -38,53 +62,77 @@ export function AuthApp() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-    return 'light';
+    if (typeof window === 'undefined') return 'light';
+    const saved = window.localStorage.getItem('transporte-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
+    window.localStorage.setItem('transporte-theme', theme);
   }, [theme]);
 
   useEffect(() => {
     authApi.restore().then(setProfile).catch(() => undefined).finally(() => setRestoring(false));
   }, []);
 
-  const sections = useMemo(() => {
+  useEffect(() => {
+    if (!profile) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [profile]);
+
+  const sections = useMemo<NavItem[]>(() => {
     if (!profile) return [];
-    const list: Array<{ id: SectionId; label: string; icon: typeof LayoutDashboard }> = [];
+    const list: NavItem[] = [];
     if (profile.permissions.includes('movements.read_all') || profile.permissions.includes('movements.read_own')) {
-      list.push({ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard });
+      list.push({ id: 'dashboard', label: 'Dashboard', group: 'Principal', icon: LayoutDashboard });
     }
     if (profile.permissions.some((p) => p.startsWith('movements.'))) {
-      list.push({ id: 'movements', label: 'Movimientos', icon: Receipt });
+      list.push({ id: 'movements', label: 'Movimientos', group: 'Operación', icon: Receipt });
     }
     if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
-      list.push({ id: 'vehicles', label: 'Vehículos', icon: Truck });
+      list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
     }
     if (profile.permissions.includes('imports.manage')) {
-      list.push({ id: 'imports', label: 'Importar Excel', icon: FileSpreadsheet });
+      list.push({ id: 'imports', label: 'Importar Excel', group: 'Operación', icon: FileSpreadsheet });
     }
     if (profile.permissions.includes('catalogs.manage')) {
-      list.push({ id: 'catalogs', label: 'Catálogos', icon: SlidersHorizontal });
+      list.push({ id: 'catalogs', label: 'Catálogos', group: 'Administración', icon: SlidersHorizontal });
     }
     if (profile.permissions.includes('roles.read') || profile.permissions.includes('movements.manage')) {
-      list.push({ id: 'audit', label: 'Auditoría', icon: ShieldCheck });
+      list.push({ id: 'audit', label: 'Auditoría', group: 'Administración', icon: ShieldCheck });
     }
     if (profile.permissions.includes('users.password.reset')) {
-      list.push({ id: 'users', label: 'Usuarios', icon: KeyRound });
+      list.push({ id: 'users', label: 'Usuarios', group: 'Administración', icon: KeyRound });
     }
     return list;
   }, [profile]);
 
+  const groups = useMemo(() => {
+    const order: NavGroup[] = ['Principal', 'Operación', 'Administración'];
+    return order
+      .map((name) => ({ name, items: sections.filter((item) => item.group === name) }))
+      .filter((group) => group.items.length > 0);
+  }, [sections]);
+
   const currentSection = sections.some((s) => s.id === activeSection)
     ? activeSection
     : (sections[0]?.id ?? 'dashboard');
+  const currentMeta = sections.find((s) => s.id === currentSection);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,22 +173,22 @@ export function AuthApp() {
 
   if (restoring || !profile) {
     return (
-      <main className="relative grid min-h-dvh place-items-center bg-gradient-to-br from-background via-background to-accent/40 px-4 py-10">
+      <main className="relative grid min-h-dvh place-items-center bg-background px-4 py-10">
         <div className="fixed right-4 top-4">
           <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="Cambiar tema">
             {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
         </div>
 
-        <Card className="w-full max-w-md shadow-md">
+        <Card className="w-full max-w-md shadow-sm">
           <CardHeader className="space-y-3 text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Truck className="size-6" />
+            <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
+              <Truck className="size-5" />
             </div>
             <div>
-              <CardTitle className="text-2xl">Gestión de Transporte</CardTitle>
+              <CardTitle className="text-2xl tracking-tight">Gestión de Transporte</CardTitle>
               <CardDescription className="mt-1">
-                {restoring ? 'Comprobando tu sesión…' : 'Ingresa con tu cuenta corporativa para continuar'}
+                {restoring ? 'Comprobando tu sesión…' : 'Ingresa tus credenciales para acceder al panel'}
               </CardDescription>
             </div>
           </CardHeader>
@@ -168,80 +216,148 @@ export function AuthApp() {
     );
   }
 
-  return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Truck className="size-5" />
-            </div>
+  const sidebarContent = (isMobile: boolean) => (
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className={cn('flex h-14 items-center border-b border-border px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Truck className="size-4" />
+          </div>
+          {(!collapsed || isMobile) && (
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold leading-tight">{profile.company.name}</p>
-              <p className="truncate text-xs text-muted-foreground">{profile.user.name} · {profile.user.emailNormalized}</p>
+              <p className="truncate text-sm font-semibold text-foreground">{profile.company.name}</p>
+              <p className="truncate text-[11px] text-muted-foreground">Panel Administrativo</p>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {profile.roles.map((role) => (
-              <Badge key={role} variant="secondary" className="hidden sm:inline-flex">{role}</Badge>
-            ))}
-            <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="Cambiar tema">
-              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void logout()}>
-              <LogOut className="size-4" />
-              <span className="hidden sm:inline">{busy ? 'Saliendo…' : 'Salir'}</span>
-            </Button>
-          </div>
+          )}
         </div>
+        {isMobile && (
+          <Button variant="ghost" size="icon" onClick={() => setMobileOpen(false)} aria-label="Cerrar menú">
+            <X className="size-4" />
+          </Button>
+        )}
+      </div>
 
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6 lg:hidden" aria-label="Módulos">
-          {sections.map((section) => {
-            const Icon = section.icon;
-            const active = currentSection === section.id;
-            return (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() => setActiveSection(section.id)}
-                className={cn(
-                  'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                  active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {section.label}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
-
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">
-          <nav className="sticky top-20 space-y-1" aria-label="Navegación principal">
-            {sections.map((section) => {
-              const Icon = section.icon;
-              const active = currentSection === section.id;
+      <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4" aria-label="Navegación principal">
+        {groups.map((group) => (
+          <div key={group.name} className="space-y-1">
+            {(!collapsed || isMobile) && (
+              <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {group.name}
+              </p>
+            )}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = currentSection === item.id;
               return (
                 <button
-                  key={section.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setActiveSection(section.id)}
+                  title={collapsed && !isMobile ? item.label : undefined}
+                  onClick={() => {
+                    setActiveSection(item.id);
+                    if (isMobile) setMobileOpen(false);
+                  }}
                   className={cn(
-                    'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                    active ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                    'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
+                    collapsed && !isMobile && 'justify-center px-0',
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-foreground',
                   )}
                 >
-                  <Icon className="size-4" />
-                  {section.label}
+                  <Icon className="size-4 shrink-0" />
+                  {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
-          </nav>
-        </aside>
+          </div>
+        ))}
+      </nav>
 
-        <main className="min-w-0 space-y-4">
+      <div className="border-t border-border p-3">
+        <div className={cn('flex items-center gap-2.5', collapsed && !isMobile && 'justify-center')}>
+          <Avatar initials={initialsFrom(profile.user.name)} />
+          {(!collapsed || isMobile) && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-foreground">{profile.user.name}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{profile.user.emailNormalized}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-dvh bg-background text-foreground">
+      <aside
+        className={cn(
+          'hidden shrink-0 border-r border-border transition-[width] duration-200 lg:block',
+          collapsed ? 'w-16' : 'w-60',
+        )}
+      >
+        <div className="sticky top-0 h-dvh">{sidebarContent(false)}</div>
+      </aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <div className="relative z-10 h-full w-64 border-r border-border shadow-xl">
+            {sidebarContent(true)}
+          </div>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Abrir menú"
+            >
+              <Menu className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden lg:inline-flex"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label="Alternar barra lateral"
+            >
+              <PanelLeft className="size-4" />
+            </Button>
+            <Separator orientation="vertical" />
+            <span className="truncate text-sm font-semibold">{currentMeta?.label ?? 'Panel'}</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden h-8 gap-2 text-muted-foreground sm:inline-flex"
+              onClick={() => setCommandOpen(true)}
+            >
+              <Search className="size-3.5" />
+              <span className="text-xs">Buscar…</span>
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">Ctrl K</kbd>
+            </Button>
+            {profile.roles.map((role) => (
+              <Badge key={role} variant="secondary" className="hidden md:inline-flex">{role}</Badge>
+            ))}
+            <Button variant="outline" size="icon" className="size-8" onClick={toggleTheme} aria-label="Cambiar tema">
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </Button>
+            <Button variant="outline" size="sm" className="h-8" disabled={busy} onClick={() => void logout()}>
+              <LogOut className="size-3.5" />
+              <span className="hidden sm:inline">{busy ? 'Saliendo…' : 'Salir'}</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-4 sm:p-6">
           {error && <Alert variant="destructive">{error}</Alert>}
           {message && <Alert variant="success">{message}</Alert>}
 
@@ -283,6 +399,13 @@ export function AuthApp() {
           )}
         </main>
       </div>
+
+      <CommandMenu
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        items={sections}
+        onSelect={(id) => setActiveSection(id as SectionId)}
+      />
     </div>
   );
 }
