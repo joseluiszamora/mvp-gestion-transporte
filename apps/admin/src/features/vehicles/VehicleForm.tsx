@@ -61,6 +61,9 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
   }
 
   const availableFuels = [...fuels, ...(current?.fuelTypes.filter(({ id }) => !fuels.some((item) => item.id === id)) ?? [])];
+  const defaultVehicleTypeId = current?.vehicleType.id
+    ?? types?.find(({ name }) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'camion')?.id
+    ?? '';
 
   if (!types) {
     return (
@@ -129,7 +132,7 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="vf-type">Tipo de vehículo *</Label>
-              <Select id="vf-type" name="vehicleTypeId" required defaultValue={current?.vehicleType.id ?? ''}>
+              <Select id="vf-type" name="vehicleTypeId" required defaultValue={defaultVehicleTypeId}>
                 <option value="">Selecciona un tipo</option>
                 {current && !types.some(({ id }) => id === current.vehicleType.id) && (
                   <option value={current.vehicleType.id}>{current.vehicleType.name} (inactivo)</option>

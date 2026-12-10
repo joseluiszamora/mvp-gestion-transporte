@@ -25,6 +25,18 @@ const fuels = [
   { name: 'Gasolina', unitCode: 'L' },
   { name: 'GNV', unitCode: 'M3' },
 ];
+export const defaultVehicleTypeNames = [
+  'Camión',
+  'Tractocamión',
+  'Camioneta',
+  'Furgón',
+  'Volqueta',
+  'Bus',
+  'Minibús',
+  'Automóvil',
+  'Motocicleta',
+  'Remolque',
+];
 
 export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: string) {
   await tx.financialCategory.createMany({
@@ -61,6 +73,14 @@ export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: stri
       companyId,
       name: fuel.name,
       unitId: seedId(companyId, 'unit', fuel.unitCode),
+    })),
+  });
+  await tx.vehicleType.createMany({
+    skipDuplicates: true,
+    data: defaultVehicleTypeNames.map((name) => ({
+      id: seedId(companyId, 'vehicle-type', name),
+      companyId,
+      name,
     })),
   });
 }
