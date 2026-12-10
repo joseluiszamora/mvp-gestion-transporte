@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
@@ -59,18 +59,19 @@ export function AuditPanel({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registro inmutable · Solo lectura</p>
-        <CardTitle className="text-2xl">Bitácora de auditoría</CardTitle>
-        <CardDescription>
+    <section className="space-y-5" aria-labelledby="audit-title">
+      <div>
+        <h1 id="audit-title" className="text-2xl font-bold tracking-tight">Bitácora de auditoría</h1>
+        <p className="text-sm text-muted-foreground">
           {isAdmin
-            ? 'Eventos de acceso, finanzas, vehículos, catálogos e importaciones de la empresa.'
-            : 'Cambios financieros auditados de la empresa.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <form className="grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-5" onSubmit={applyFilters}>
+            ? 'Registro inmutable de acceso, finanzas, vehículos, catálogos e importaciones de la empresa.'
+            : 'Registro inmutable de cambios financieros auditados de la empresa.'}
+        </p>
+      </div>
+
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          <form className="grid grid-cols-1 items-end gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-5" onSubmit={applyFilters}>
           {isAdmin && (
             <div className="space-y-1.5">
               <Label htmlFor="audit-entity">Entidad</Label>
@@ -99,7 +100,9 @@ export function AuditPanel({
         </form>
 
         {error && <Alert variant="destructive">{error}</Alert>}
-        {rows.length === 0 && !busy && <p className="finance-empty">No hay eventos de auditoría para estos filtros.</p>}
+        {rows.length === 0 && !busy && (
+          <p className="py-8 text-center text-sm text-muted-foreground">No hay eventos de auditoría para estos filtros.</p>
+        )}
 
         {rows.length > 0 && (
           <Table>
@@ -131,7 +134,8 @@ export function AuditPanel({
             {busy ? 'Cargando…' : 'Ver más eventos'}
           </Button>
         )}
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </section>
   );
 }

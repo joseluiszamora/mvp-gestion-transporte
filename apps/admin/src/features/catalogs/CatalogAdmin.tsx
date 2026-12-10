@@ -1,5 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+  ArrowLeft,
+  Building2,
+  CreditCard,
+  FileText,
+  Fuel,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Ruler,
+  Save,
+  Settings,
+  Tags,
+  Truck,
+} from 'lucide-react';
+import { Alert } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Select } from '../../components/ui/select';
+import { Separator } from '../../components/ui/separator';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { cn } from '../../lib/utils';
 import { ApiError, errorMessage } from '../auth/api';
 import { catalogApi, catalogLabels, catalogs } from './api';
 import type { CatalogKey, CompanySettings, Entry } from './api';
@@ -8,6 +33,26 @@ type OnExpired = (message: string) => void;
 const blank = (value: FormDataEntryValue | null) => String(value ?? '').trim();
 const typeLabels = { INCOME: 'Ingreso', EXPENSE: 'Egreso' };
 const kindLabels = { GENERAL: 'General', FUEL: 'Combustible', PART: 'Repuesto' };
+
+const catalogIcons: Record<CatalogKey, typeof Tags> = {
+  'financial-categories': Tags,
+  'payment-methods': CreditCard,
+  units: Ruler,
+  'fuel-types': Fuel,
+  'vehicle-types': Truck,
+  'document-types': FileText,
+  suppliers: Building2,
+};
+
+const catalogDescriptions: Record<CatalogKey, string> = {
+  'financial-categories': 'Categorías y subcategorías de ingresos y egresos.',
+  'payment-methods': 'Medios de pago disponibles para movimientos.',
+  units: 'Unidades de medida para combustibles y repuestos.',
+  'fuel-types': 'Tipos de combustible y su unidad de medida.',
+  'vehicle-types': 'Clasificación de unidades de la flota.',
+  'document-types': 'Tipos de documentos vehiculares (SOAT, pólizas, inspección).',
+  suppliers: 'Proveedores de servicios, repuestos y vehículos.',
+};
 
 function useCatalogFeedback(onExpired: OnExpired) {
   const [error, setError] = useState('');
@@ -30,6 +75,7 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
   const [busy, setBusy] = useState(false);
   const financial = catalog === 'financial-categories';
   const fuels = catalog === 'fuel-types';
+
   useEffect(() => {
     if (!financial && !fuels) return;
     let cancelled = false;
@@ -66,58 +112,114 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
 
   const parents = (options ?? []).filter((item) => item.id !== entry?.id && item.type === type);
   const units = options ?? [];
+
   return (
-    <form className="space-y-4" aria-busy={busy} onSubmit={(event) => void submit(event)}>
-      <h3 className="font-semibold">{entry ? 'Editar registro' : 'Nuevo registro'}</h3>
-      <label>Nombre <input name="name" defaultValue={entry?.name} required maxLength={120} /></label>
-      {catalog === 'units' && (
-        <label>Código <input name="code" defaultValue={entry?.code} required maxLength={16} /></label>
-      )}
-      {catalog === 'suppliers' && (
-        <label>Contacto <input name="contact" defaultValue={entry?.contact ?? ''} maxLength={250} /></label>
-      )}
-      {financial && (
-        <>
-          {entry ? <p className="text-sm">{typeLabels[type]} · {kindLabels[entry.kind ?? 'GENERAL']}</p> : (
-            <label>Tipo
-              <select value={type} onChange={(event) => setType(event.target.value as typeof type)}>
-                <option value="INCOME">Ingreso</option><option value="EXPENSE">Egreso</option>
-              </select>
-            </label>
-          )}
-          {!entry && type === 'EXPENSE' && (
-            <label>Clase
-              <select name="kind"><option value="GENERAL">General</option><option value="FUEL">Combustible</option><option value="PART">Repuesto</option></select>
-            </label>
-          )}
-          <label>Categoría superior
-            <select key={type} name="parentId" defaultValue={entry?.parentId ?? ''} disabled={!options}>
-              <option value="">Sin categoría superior</option>
-              {entry?.parentId && !parents.some((item) => item.id === entry.parentId) &&
-                <option value={entry.parentId}>Categoría superior actual</option>}
-              {parents.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <CardTitle>{entry ? `Editar · ${entry.name}` : `Nuevo en ${catalogLabels[catalog]}`}</CardTitle>
+          <CardDescription>{catalogDescriptions[catalog]}</CardDescription>
+        </div>
+        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={cancel}>
+          <ArrowLeft className="size-3.5" />
+          Volver
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-5" aria-busy={busy} onSubmit={(event) => void submit(event)}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-name">Nombre *</Label>
+              <Input id="cat-name" name="name" defaultValue={entry?.name} required maxLength={120} />
+            </div>
+
+            {catalog === 'units' && (
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-code">Código *</Label>
+                <Input id="cat-code" name="code" defaultValue={entry?.code} required maxLength={16} placeholder="Ej. L, M3, UN" />
+              </div>
+            )}
+
+            {catalog === 'suppliers' && (
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-contact">Contacto</Label>
+                <Input id="cat-contact" name="contact" defaultValue={entry?.contact ?? ''} maxLength={250} placeholder="Teléfono, correo o dirección" />
+              </div>
+            )}
+
+            {financial && (
+              <>
+                {entry ? (
+                  <div className="space-y-1.5">
+                    <Label>Clasificación</Label>
+                    <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/30 px-3 text-sm">
+                      <Badge variant={type === 'INCOME' ? 'success' : 'secondary'}>{typeLabels[type]}</Badge>
+                      <span className="text-muted-foreground">{kindLabels[entry.kind ?? 'GENERAL']}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cat-type">Tipo *</Label>
+                    <Select id="cat-type" value={type} onChange={(event) => setType(event.target.value as typeof type)}>
+                      <option value="INCOME">Ingreso</option>
+                      <option value="EXPENSE">Egreso</option>
+                    </Select>
+                  </div>
+                )}
+
+                {!entry && type === 'EXPENSE' && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cat-kind">Clase *</Label>
+                    <Select id="cat-kind" name="kind">
+                      <option value="GENERAL">General</option>
+                      <option value="FUEL">Combustible</option>
+                      <option value="PART">Repuesto</option>
+                    </Select>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="cat-parent">Categoría superior</Label>
+                  <Select id="cat-parent" key={type} name="parentId" defaultValue={entry?.parentId ?? ''} disabled={!options}>
+                    <option value="">Sin categoría superior</option>
+                    {entry?.parentId && !parents.some((item) => item.id === entry.parentId) && (
+                      <option value={entry.parentId}>Categoría superior actual</option>
+                    )}
+                    {parents.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </Select>
+                </div>
+              </>
+            )}
+
+            {fuels && (
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-unit">Unidad de medida *</Label>
+                <Select id="cat-unit" name="unitId" defaultValue={entry?.unitId ?? ''} required disabled={!options}>
+                  <option value="">Selecciona una unidad</option>
+                  {entry?.unitId && !units.some((item) => item.id === entry.unitId) && (
+                    <option value={entry.unitId}>Unidad actual</option>
+                  )}
+                  {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.code})</option>)}
+                </Select>
+              </div>
+            )}
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+            <input type="checkbox" name="active" className="size-4 accent-primary" defaultChecked={entry?.active ?? true} />
+            <span>Registro activo</span>
           </label>
-        </>
-      )}
-      {fuels && (
-        <label>Unidad de medida
-          <select name="unitId" defaultValue={entry?.unitId ?? ''} required disabled={!options}>
-            <option value="">Selecciona una unidad</option>
-            {entry?.unitId && !units.some((item) => item.id === entry.unitId) &&
-              <option value={entry.unitId}>Unidad actual</option>}
-            {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.code})</option>)}
-          </select>
-        </label>
-      )}
-      <label className="flex items-center gap-2">
-        <input type="checkbox" name="active" className="catalog-check" defaultChecked={entry?.active ?? true} /> Activo
-      </label>
-      <button className="auth-submit" disabled={busy || ((financial || fuels) && !options)}>
-        {busy ? 'Guardando…' : 'Guardar'}
-      </button>
-      <button type="button" className="auth-link" disabled={busy} onClick={cancel}>Cancelar</button>
-    </form>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancelar</Button>
+            <Button type="submit" disabled={busy || ((financial || fuels) && !options)}>
+              <Save className="size-4" />
+              {busy ? 'Guardando…' : 'Guardar'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -135,7 +237,7 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
     setError('');
     try {
       const result = await catalogApi.list(catalog, includeInactive, after);
-      setRows((previous) => after ? [...(previous ?? []), ...result.data] : result.data);
+      setRows((previous) => (after ? [...(previous ?? []), ...result.data] : result.data));
       setCursor(result.nextCursor ?? undefined);
     } catch (failure) {
       fail(failure);
@@ -158,39 +260,126 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
     }
   }
 
-  return (
-    <div className="mt-4 space-y-4">
-      {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm" role="alert">{error}</p>}
-      {message && <p className="rounded-lg bg-emerald-500/10 p-3 text-sm" role="status">{message}</p>}
-      {form ? (
+  if (form) {
+    return (
+      <div className="space-y-4">
+        {error && <Alert variant="destructive">{error}</Alert>}
         <CatalogForm catalog={catalog} entry={form.entry} save={save} cancel={() => setForm(undefined)} fail={fail} />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="catalog-check" checked={inactive} disabled={busy}
-                onChange={(event) => { setInactive(event.target.checked); void load(event.target.checked); }} />
-              Incluir inactivos
-            </label>
-            <button className="auth-link" disabled={busy} onClick={() => { setMessage(''); setError(''); setForm({}); }}>Nuevo registro</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle>{catalogLabels[catalog]}</CardTitle>
+            <CardDescription>{catalogDescriptions[catalog]}</CardDescription>
           </div>
-          {!rows && busy && <p role="status">Cargando catálogo…</p>}
-          {!rows && error && <button className="auth-link" onClick={() => void load(inactive)}>Reintentar</button>}
-          {rows?.length === 0 && <p className="text-sm text-muted-foreground">No hay registros en este catálogo.</p>}
-          <ul className="space-y-2">
-            {rows?.map((row) => (
-              <li key={row.id}>
-                <button className="flex w-full flex-wrap justify-between gap-2 rounded-lg border border-current/20 p-3 text-left"
-                  disabled={busy} onClick={() => { setError(''); setMessage(''); setForm({ entry: row }); }}>
-                  <span className="break-words font-medium">{row.name}{row.code ? ` (${row.code})` : ''}</span>
-                  <span className="text-sm text-muted-foreground">{row.type ? `${typeLabels[row.type]} · ` : ''}{row.active ? 'Activo' : 'Inactivo'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {cursor && <button className="auth-link" disabled={busy} onClick={() => void load(inactive, cursor)}>Ver más</button>}
-        </>
-      )}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={inactive}
+                disabled={busy}
+                onChange={(event) => {
+                  setInactive(event.target.checked);
+                  void load(event.target.checked);
+                }}
+              />
+              <span>Incluir inactivos</span>
+            </label>
+            <Button size="sm" disabled={busy} onClick={() => { setMessage(''); setError(''); setForm({}); }}>
+              <Plus className="size-4" />
+              Nuevo registro
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!rows && busy && <p role="status" className="py-6 text-center text-sm text-muted-foreground">Cargando catálogo…</p>}
+          {!rows && error && (
+            <div className="py-6 text-center">
+              <Button variant="outline" size="sm" onClick={() => void load(inactive)}>
+                <RefreshCw className="size-3.5" />
+                Reintentar
+              </Button>
+            </div>
+          )}
+          {rows?.length === 0 && (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              No hay registros en este catálogo.
+            </div>
+          )}
+          {rows && rows.length > 0 && (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nombre</TableHead>
+                  <TableHead>Detalle</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Acción</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer"
+                    onClick={() => { if (!busy) { setError(''); setMessage(''); setForm({ entry: row }); } }}
+                  >
+                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {row.code && <Badge variant="outline" className="font-mono">{row.code}</Badge>}
+                      {row.type && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Badge variant={row.type === 'INCOME' ? 'success' : 'secondary'}>{typeLabels[row.type]}</Badge>
+                          {row.kind && row.kind !== 'GENERAL' && <span className="text-xs">{kindLabels[row.kind]}</span>}
+                        </span>
+                      )}
+                      {row.contact && <span>{row.contact}</span>}
+                      {!row.code && !row.type && !row.contact && '—'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={row.active ? 'success' : 'secondary'}>
+                        {row.active ? 'Activo' : 'Inactivo'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setError('');
+                          setMessage('');
+                          setForm({ entry: row });
+                        }}
+                      >
+                        <Pencil className="size-3.5" />
+                        Editar
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {cursor && (
+            <div className="pt-3">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void load(inactive, cursor)}>
+                Cargar más
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -200,6 +389,7 @@ function CompanyForm({ onExpired, onCompanyName }: { onExpired: OnExpired; onCom
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const { error, setError, fail } = useCatalogFeedback(onExpired);
+
   const load = useCallback(() => {
     setError('');
     return catalogApi.company().then(setCompany).catch(fail);
@@ -231,37 +421,116 @@ function CompanyForm({ onExpired, onCompanyName }: { onExpired: OnExpired; onCom
   }
 
   return (
-    <div className="mt-4 space-y-4">
-      {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm">{error}</p>}
-      {message && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm">{message}</p>}
-      {company ? (
-        <form className="space-y-4" onSubmit={(event) => void submit(event)} aria-busy={busy}>
-          <label>Nombre <input name="name" defaultValue={company.name} required maxLength={120} /></label>
-          <label>Razón social <input name="legalName" defaultValue={company.legalName} required maxLength={160} /></label>
-          <label>NIT <input name="nit" defaultValue={company.nit ?? ''} maxLength={40} /></label>
-          <label>Contacto <input name="contact" defaultValue={company.settings?.contact ?? ''} maxLength={250} /></label>
-          <p className="text-sm text-muted-foreground">Zona horaria: {company.timezone}</p>
-          <button className="auth-submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button>
-        </form>
-      ) : error ? <button className="auth-link" onClick={() => void load()}>Reintentar</button> : <p role="status">Cargando configuración…</p>}
+    <div className="space-y-4">
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Configuración de empresa</CardTitle>
+          <CardDescription>Datos fiscales y de contacto de la organización.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {company ? (
+            <form className="space-y-5" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="comp-name">Nombre comercial *</Label>
+                  <Input id="comp-name" name="name" defaultValue={company.name} required maxLength={120} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="comp-legal">Razón social *</Label>
+                  <Input id="comp-legal" name="legalName" defaultValue={company.legalName} required maxLength={160} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="comp-nit">NIT</Label>
+                  <Input id="comp-nit" name="nit" defaultValue={company.nit ?? ''} maxLength={40} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="comp-contact">Contacto</Label>
+                  <Input id="comp-contact" name="contact" defaultValue={company.settings?.contact ?? ''} maxLength={250} />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                <span className="text-xs text-muted-foreground">
+                  Zona horaria: <Badge variant="outline" className="ml-1 font-mono">{company.timezone}</Badge>
+                </span>
+                <Button type="submit" disabled={busy}>
+                  <Save className="size-4" />
+                  {busy ? 'Guardando…' : 'Guardar configuración'}
+                </Button>
+              </div>
+            </form>
+          ) : error ? (
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              <RefreshCw className="size-3.5" />
+              Reintentar
+            </Button>
+          ) : (
+            <p role="status" className="py-4 text-sm text-muted-foreground">Cargando configuración…</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
 export function CatalogAdmin({ onExpired, onCompanyName }: { onExpired: OnExpired; onCompanyName: (name: string) => void }) {
-  const [selected, select] = useState<CatalogKey | 'company'>();
+  const [selected, select] = useState<CatalogKey | 'company'>('financial-categories');
+
   return (
-    <section className="mt-7 border-t border-current/15 pt-5" aria-labelledby="catalog-title">
-      <h2 id="catalog-title" className="mb-4 text-lg font-semibold">Catálogos y configuración</h2>
-      <label>Selecciona una sección
-        <select value={selected ?? ''} onChange={(event) => select((event.target.value || undefined) as typeof selected)}>
-          <option value="">Elige una sección</option>
-          {catalogs.map((catalog) => <option key={catalog} value={catalog}>{catalogLabels[catalog]}</option>)}
-          <option value="company">Configuración de empresa</option>
-        </select>
-      </label>
-      {selected === 'company' ? <CompanyForm onExpired={onExpired} onCompanyName={onCompanyName} />
-        : selected && <CatalogList key={selected} catalog={selected} onExpired={onExpired} />}
+    <section className="space-y-5" aria-labelledby="catalog-title">
+      <div>
+        <h1 id="catalog-title" className="text-2xl font-bold tracking-tight">Catálogos y configuración</h1>
+        <p className="text-sm text-muted-foreground">
+          Administra los catálogos operativos y los datos generales de tu empresa.
+        </p>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <nav className="flex flex-wrap gap-1 lg:flex-col" aria-label="Secciones de catálogos">
+          {catalogs.map((catalog) => {
+            const Icon = catalogIcons[catalog];
+            const active = selected === catalog;
+            return (
+              <button
+                key={catalog}
+                type="button"
+                onClick={() => select(catalog)}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                  active
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span className="truncate">{catalogLabels[catalog]}</span>
+              </button>
+            );
+          })}
+          <Separator className="my-1.5 hidden lg:block" />
+          <button
+            type="button"
+            onClick={() => select('company')}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+              selected === 'company'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+          >
+            <Settings className="size-4 shrink-0" />
+            <span className="truncate">Empresa</span>
+          </button>
+        </nav>
+
+        <div className="min-w-0">
+          {selected === 'company'
+            ? <CompanyForm onExpired={onExpired} onCompanyName={onCompanyName} />
+            : <CatalogList key={selected} catalog={selected} onExpired={onExpired} />}
+        </div>
+      </div>
     </section>
   );
 }

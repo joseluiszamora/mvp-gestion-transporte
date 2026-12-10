@@ -103,42 +103,39 @@ export function ImportPanel({ onExpired }: { onExpired: (message: string) => voi
   }
 
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Histórico · Solo administrador</p>
-            <CardTitle className="mt-1 text-2xl">Importación Excel (.xlsx)</CardTitle>
-            <CardDescription className="mt-1">Descarga la plantilla, valida fila por fila y confirma atómicamente (máximo 4 MiB y 5000 filas).</CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadTemplate()}>
-              <Download className="size-4" />
-              Plantilla .xlsx
-            </Button>
-            <label className="finance-primary finance-file-label h-9 px-3 text-xs">
-              <Upload className="size-4" />
-              {busy ? 'Procesando…' : 'Cargar .xlsx'}
-              <input
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={busy}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  if (file) void uploadPreview(file);
-                }}
-              />
-            </label>
-          </div>
-        </CardHeader>
-        {(error || message) && (
-          <CardContent className="space-y-3">
-            {error && <Alert variant="destructive">{error}</Alert>}
-            {message && <Alert variant="success">{message}</Alert>}
-          </CardContent>
-        )}
-      </Card>
+    <section className="space-y-5" aria-labelledby="import-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 id="import-title" className="text-2xl font-bold tracking-tight">Importación Excel (.xlsx)</h1>
+          <p className="text-sm text-muted-foreground">
+            Descarga la plantilla, valida fila por fila y confirma atómicamente (máximo 4 MiB y 5000 filas).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadTemplate()}>
+            <Download className="size-4" />
+            Plantilla .xlsx
+          </Button>
+          <label className="inline-flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90">
+            <Upload className="size-4" />
+            {busy ? 'Procesando…' : 'Cargar .xlsx'}
+            <input
+              type="file"
+              className="hidden"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void uploadPreview(file);
+              }}
+            />
+          </label>
+        </div>
+      </div>
+
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
 
       {preview && (
         <Card>
@@ -214,6 +211,6 @@ export function ImportPanel({ onExpired }: { onExpired: (message: string) => voi
           </CardContent>
         </Card>
       )}
-    </div>
+    </section>
   );
 }

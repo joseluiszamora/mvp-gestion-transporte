@@ -378,22 +378,18 @@ export function AuthApp() {
             <ImportPanel onExpired={endSession} />
           )}
           {currentSection === 'catalogs' && (
-            <div className="auth-card">
-              <CatalogAdmin
-                onExpired={endSession}
-                onCompanyName={(name) => {
-                  setProfile((current) => current && { ...current, company: { ...current.company, name } });
-                }}
-              />
-            </div>
+            <CatalogAdmin
+              onExpired={endSession}
+              onCompanyName={(name) => {
+                setProfile((current) => current && { ...current, company: { ...current.company, name } });
+              }}
+            />
           )}
           {currentSection === 'audit' && (
             <AuditPanel isAdmin={profile.permissions.includes('roles.read')} onExpired={endSession} />
           )}
           {currentSection === 'users' && (
-            <div className="auth-card">
-              <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
-            </div>
+            <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
           )}
         </main>
       </div>
