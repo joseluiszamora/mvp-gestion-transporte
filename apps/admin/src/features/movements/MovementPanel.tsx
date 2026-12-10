@@ -806,13 +806,14 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
           {rows && rows.length > 0 && (
             <div className="finance-table-scroll">
               <table className="finance-table">
-                <thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Categoría</th><th scope="col">Vehículo</th><th scope="col">Estado</th><th scope="col" className="finance-number">Importe</th></tr></thead>
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Categoría</th><th scope="col">Vehículo</th><th scope="col">Referencia</th><th scope="col">Estado</th><th scope="col" className="finance-number">Importe</th></tr></thead>
                 <tbody>{rows.map((row) => (
                   <tr key={row.id}>
                     <td><button className="finance-row-link" onClick={() => void openDetail(row.id)}>{row.operationDate}</button></td>
                     <td>{movementLabels[row.type]}{row.incomeMode ? ` · ${movementLabels[row.incomeMode]}` : ''}</td>
                     <td>{row.category.name}</td>
                     <td>{row.vehicle ? `${row.vehicle.code} · ${row.vehicle.plate}` : 'General'}</td>
+                    <td>{row.reference ?? '—'}</td>
                     <td><span className={`finance-status finance-status-${row.status.toLowerCase()}`}>{movementLabels[row.status]}</span></td>
                     <td className="finance-number">{row.amount}</td>
                   </tr>
