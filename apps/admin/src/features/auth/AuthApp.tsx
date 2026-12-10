@@ -7,6 +7,7 @@ import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { PasswordAdmin } from './PasswordAdmin';
 import { MovementPanel } from '../movements/MovementPanel';
 import { ImportPanel } from '../imports/ImportPanel';
+import { DashboardPanel } from '../reports/DashboardPanel';
 
 export function AuthApp() {
   const [profile, setProfile] = useState<Profile>();
@@ -80,6 +81,9 @@ export function AuthApp() {
                   <div><dt>Empresa</dt><dd>{profile.company.name}</dd></div>
                   {profile.roles.length > 0 && <div><dt>Roles</dt><dd>{profile.roles.join(', ')}</dd></div>}
                 </dl>
+                {(profile.permissions.includes('movements.read_all') || profile.permissions.includes('movements.read_own')) && (
+                  <DashboardPanel canExport={profile.permissions.includes('movements.read_all')} onExpired={endSession} />
+                )}
                 <MovementPanel profile={profile} onExpired={endSession} />
                 {profile.permissions.includes('imports.manage') && (
                   <ImportPanel onExpired={endSession} />
