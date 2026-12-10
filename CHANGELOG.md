@@ -1,5 +1,10 @@
 # Changelog
 
+## Validada en desarrollo — TASK-016 (Auditoría y hardening)
+
+- Endpoint de auditoría de solo lectura `GET /api/v1/audit-logs` con alcance por empresa y rol (Admin completo, Supervisor solo `financial-movement`, Conductor/Consulta `403`), redacción defensiva de claves sensibles y cabeceras HTTP de seguridad globales en `apps/api`.
+- Panel web `AuditPanel` en `apps/admin` y suite de pruebas negativas `test:audit` añadida a CI; validada con `npm run lint`, `typecheck`, `test` (5/5), `build` y `test:audit` en PostgreSQL 17.
+
 ## Validada en desarrollo — TASK-015 (Dashboard y reportes)
 
 - Endpoints `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`) con conciliación exacta (`Prisma.Decimal`), solo movimientos `ACTIVE`, gastos generales separados sin distribución automática, margen `null` ante ingresos cero, neutralización de fórmulas en XLSX y permisos por rol (`read_all` exporta, `read_own` acotado con `403` en exportación).

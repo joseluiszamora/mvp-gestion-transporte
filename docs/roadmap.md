@@ -31,7 +31,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-013 | Repuestos | 009,010,011 | Validada en desarrollo |
 | TASK-014 | Importación Excel | 009,012,013 | Validada en desarrollo |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Validada en desarrollo |
-| TASK-016 | Auditoría y hardening | 015 | Pendiente |
+| TASK-016 | Auditoría y hardening | 015 | Validada en desarrollo |
 | TASK-017 | Preparación producción | 016 | Pendiente |
 
 ## Evidencia reciente
@@ -50,6 +50,8 @@ TASK-013 quedó validada en desarrollo con migración aditiva `20261209213000_fi
 
 TASK-014 quedó validada en desarrollo con migración aditiva `20261209223000_excel_imports` (`import_batches`, `import_rows`, `external_id`, `imported_without_detail`, permiso `imports.manage`), endpoints `/api/v1/imports` (`template`, `preview`, `commit`, listado), panel web `ImportPanel` y suite `test:imports` en CI. Verificada con 14 migraciones en PostgreSQL 17 local, 9 suites de integración (11/11) y `npm run lint`/`typecheck`/`test`/`build`; integrada en `main` y migrada a Neon (14/14).
 
-TASK-015 quedó validada en desarrollo con `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`), conciliación exacta con `Prisma.Decimal`, gastos generales separados, margen `null` sin división por cero, panel web `DashboardPanel` y suite `test:reports` en CI (sin cambios de esquema). Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:reports` en PostgreSQL 17.
+TASK-015 quedó validada en desarrollo con `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`), conciliación exacta con `Prisma.Decimal`, gastos generales separados, margen `null` sin división por cero, panel web `DashboardPanel` y suite `test:reports` en CI (sin cambios de esquema). Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:reports` en PostgreSQL 17; integrada en `main`.
+
+TASK-016 quedó validada en desarrollo con `GET /api/v1/audit-logs` de solo lectura (Admin completo, Supervisor solo `financial-movement`, Conductor/Consulta `403`, redacción defensiva de secretos), cabeceras de seguridad globales en Express, panel web `AuditPanel` y suite negativa `test:audit` en CI. Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:audit` en PostgreSQL 17.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

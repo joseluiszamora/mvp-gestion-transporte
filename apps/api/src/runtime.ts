@@ -12,6 +12,7 @@ import { createMovementService } from './modules/movements/movement-service.js';
 import { createMovementAttachments } from './modules/movements/movement-attachments.js';
 import { createImportService } from './modules/imports/import-service.js';
 import { createReportService } from './modules/reports/report-service.js';
+import { createAuditService } from './modules/audit/audit-service.js';
 
 function resolvePrivateStorage(env: NodeJS.ProcessEnv): PrivateStorage | undefined {
   const fileRoot = env.FILE_STORAGE_DIR?.trim();
@@ -69,6 +70,7 @@ export function createRuntimeApp(env: NodeJS.ProcessEnv = process.env) {
     movementAttachments: privateStorage ? createMovementAttachments(database, privateStorage) : undefined,
     imports: createImportService(database),
     reports: createReportService(database),
+    audit: createAuditService(database),
     sync,
     origins,
   } : undefined;
