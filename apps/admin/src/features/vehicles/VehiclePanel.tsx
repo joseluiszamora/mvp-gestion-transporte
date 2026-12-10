@@ -227,9 +227,10 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
               </dd>
             </div>
             <div className="rounded-lg border border-border bg-muted/20 p-3">
-              <dt className="text-xs font-medium text-muted-foreground">Importe de compra</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Compra</dt>
               <dd className="mt-1 font-medium">
                 {vehicle.purchaseAmount != null ? `Bs ${vehicle.purchaseAmount}` : '—'}
+                {vehicle.purchaseSupplier ? ` · ${vehicle.purchaseSupplier}` : ''}
               </dd>
             </div>
           </dl>

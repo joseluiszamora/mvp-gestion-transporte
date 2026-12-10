@@ -24,6 +24,7 @@ const units = [
 const fuels = [
   { name: 'Gasolina', unitCode: 'L' },
   { name: 'GNV', unitCode: 'M3' },
+  { name: 'Diésel', unitCode: 'L' },
 ];
 export const defaultVehicleTypeNames = [
   'Camión',

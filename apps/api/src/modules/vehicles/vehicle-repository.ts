@@ -65,6 +65,7 @@ export function vehicleJson(vehicle: VehicleView, staff: boolean) {
     engine: vehicle.engine,
     purchasedOn: vehicle.purchasedOn?.toISOString().slice(0, 10) ?? null,
     purchaseAmount: vehicle.purchaseAmount?.toFixed(2) ?? null,
+    purchaseSupplier: vehicle.purchaseSupplier,
     notes: vehicle.notes,
   };
 }

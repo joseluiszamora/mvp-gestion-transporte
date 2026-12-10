@@ -521,6 +521,7 @@ model Vehicle {
   capacityKg         Decimal?             @map("capacity_kg") @db.Decimal(14, 2)
   purchasedOn        DateTime?            @map("purchased_on") @db.Date
   purchaseAmount     Decimal?             @map("purchase_amount") @db.Decimal(14, 2)
+  purchaseSupplier   String?              @map("purchase_supplier")
   status             VehicleStatus        @default(ACTIVE)
   notes              String?
   createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -21,6 +21,7 @@ export type Vehicle = {
   capacityKg: string | null;
   purchasedOn?: string | null;
   purchaseAmount?: string | null;
+  purchaseSupplier?: string | null;
   status: VehicleStatus;
   notes?: string | null;
   vehicleType: { id: string; name: string; active: boolean };
