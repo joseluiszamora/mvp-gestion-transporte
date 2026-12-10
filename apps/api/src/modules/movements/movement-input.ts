@@ -177,6 +177,8 @@ export const patchMovement = z.strictObject({
   categoryId: uuid.optional(),
   paymentMethodId: uuid.optional(),
   supplierId: uuid.nullable().optional(),
+  relatedUserId: uuid.nullable().optional(),
+  fundingSource: fundingSource.optional(),
   amount: money.optional(),
   description: text.nullable().optional(),
   reference: z.string().trim().min(1).max(120).nullable().optional(),
