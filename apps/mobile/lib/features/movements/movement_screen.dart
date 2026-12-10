@@ -234,7 +234,8 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             row['active'] != false &&
             (row['kind'] == null ||
                 row['kind'] == 'GENERAL' ||
-                row['kind'] == 'FUEL'),
+                row['kind'] == 'FUEL' ||
+                row['kind'] == 'PART'),
       )
       .toList();
   Json? get _selectedCategory {
@@ -244,6 +245,8 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     return null;
   }
   bool get _isFuel => _type == 'EXPENSE' && _selectedCategory?['kind'] == 'FUEL';
+  bool get _isParts => _type == 'EXPENSE' && _selectedCategory?['kind'] == 'PART';
+  final List<_PartItemControllers> _partItems = [];
   List<Json> get _availableVehicles =>
       widget.vehicles.where((row) => row['status'] == 'ACTIVE').toList();
   Json? get _selectedVehicle {
@@ -275,6 +278,19 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
   void _syncFuelAmount() {
     if (!_isFuel) return;
     final total = calculateFuelAmount(_fuelQuantity.text, _fuelUnitPrice.text);
+    _amount.text = total ?? '';
+  }
+
+  void _syncPartsAmount() {
+    if (!_isParts) return;
+    final total = sumMoneyStrings(
+      _partItems.map(
+        (item) => calculatePartItemSubtotal(
+          item.quantity.text,
+          item.unitPrice.text,
+        ),
+      ),
+    );
     _amount.text = total ?? '';
   }
 
@@ -313,6 +329,15 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     _fuelStation = TextEditingController(
       text: fuel['station'] as String? ?? '',
     );
+    final rawItems = payload['items'];
+    if (rawItems is List && rawItems.isNotEmpty) {
+      for (final raw in rawItems.whereType<Json>()) {
+        _partItems.add(_PartItemControllers.fromJson(raw));
+      }
+    }
+    if (_partItems.isEmpty) {
+      _partItems.add(_PartItemControllers());
+    }
   }
 
   @override
@@ -324,6 +349,9 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     _fuelUnitPrice.dispose();
     _fuelOdometerKm.dispose();
     _fuelStation.dispose();
+    for (final item in _partItems) {
+      item.dispose();
+    }
     super.dispose();
   }
 
@@ -563,6 +591,136 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
                 ),
               ),
             ],
+            if (_isParts) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Ítems de repuestos (${_partItems.length})',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _partItems.add(_PartItemControllers());
+                            _syncPartsAmount();
+                          }),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Agregar ítem'),
+                  ),
+                ],
+              ),
+              for (var index = 0; index < _partItems.length; index++) ...[
+                Card(
+                  margin: const EdgeInsets.symmetric(vertical: 6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Ítem #${index + 1} · Subtotal: Bs '
+                                '${calculatePartItemSubtotal(_partItems[index].quantity.text, _partItems[index].unitPrice.text) ?? '—'}',
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            if (_partItems.length > 1)
+                              IconButton(
+                                tooltip: 'Quitar ítem',
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        final removed = _partItems.removeAt(index);
+                                        removed.dispose();
+                                        _syncPartsAmount();
+                                      }),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                          ],
+                        ),
+                        TextFormField(
+                          controller: _partItems[index].name,
+                          maxLength: 160,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre del repuesto',
+                          ),
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? 'Ingresa el nombre del repuesto.'
+                              : null,
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _partItems[index].quantity,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Cantidad',
+                                ),
+                                onChanged: (_) => setState(_syncPartsAmount),
+                                validator: (value) =>
+                                    normalizeDecimal4(value ?? '') == null
+                                    ? 'Cantidad > 0'
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _partItems[index].unitPrice,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Precio unit.',
+                                  prefixText: 'Bs ',
+                                ),
+                                onChanged: (_) => setState(_syncPartsAmount),
+                                validator: (value) =>
+                                    normalizeNonNegativeDecimal4(value ?? '') == null
+                                    ? 'Precio >= 0'
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        TextFormField(
+                          controller: _partItems[index].brand,
+                          maxLength: 100,
+                          decoration: const InputDecoration(
+                            labelText: 'Marca (opcional)',
+                          ),
+                        ),
+                        TextFormField(
+                          controller: _partItems[index].installationKm,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Km de instalación (opcional)',
+                            suffixText: 'km',
+                          ),
+                          validator: (value) {
+                            final trimmed = (value ?? '').trim();
+                            if (trimmed.isEmpty) return null;
+                            final parsed = int.tryParse(trimmed);
+                            return parsed == null || parsed < 0
+                                ? 'Entero >= 0'
+                                : null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 12),
             if (_type == 'EXPENSE')
               DropdownButtonFormField<String>(
@@ -590,7 +748,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
               ),
             TextFormField(
               controller: _amount,
-              readOnly: _isFuel,
+              readOnly: _isFuel || _isParts,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -599,6 +757,8 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
                 prefixText: 'Bs ',
                 helperText: _isFuel
                     ? 'Calculado exactamente (cantidad × precio, half-up).'
+                    : _isParts
+                    ? 'Suma exacta de subtotales redondeados (half-up).'
                     : 'Usa hasta dos decimales.',
               ),
               validator: (value) => normalizeMovementAmount(value ?? '') == null
@@ -757,6 +917,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
       return;
     }
     Json? fuelPayload;
+    List<Json>? itemsPayload;
     var finalAmount = normalizeMovementAmount(_amount.text);
     if (_isFuel) {
       final q = normalizeDecimal4(_fuelQuantity.text);
@@ -780,6 +941,53 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             ? null
             : _fuelStation.text.trim(),
       };
+    }
+    if (_isParts) {
+      final parsed = <Json>[];
+      final subtotals = <String>[];
+      for (final item in _partItems) {
+        final name = item.name.text.trim();
+        final q = normalizeDecimal4(item.quantity.text);
+        final p = normalizeNonNegativeDecimal4(item.unitPrice.text);
+        final sub = calculatePartItemSubtotal(
+          item.quantity.text,
+          item.unitPrice.text,
+        );
+        final kmText = item.installationKm.text.trim();
+        final km = kmText.isEmpty ? null : int.tryParse(kmText);
+        if (name.isEmpty || q == null || p == null || sub == null || (kmText.isNotEmpty && (km == null || km < 0))) {
+          setState(
+            () => _error = 'Completa nombre, cantidad (> 0) y precio (>= 0) en cada ítem.',
+          );
+          return;
+        }
+        if ((item.installedOn != null || km != null) && _vehicleId == null) {
+          setState(
+            () => _error = 'Para registrar instalación o kilometraje debes seleccionar un vehículo.',
+          );
+          return;
+        }
+        subtotals.add(sub);
+        parsed.add({
+          'name': name,
+          'quantity': q,
+          'unitPrice': p,
+          'subtotal': sub,
+          'brand': item.brand.text.trim().isEmpty ? null : item.brand.text.trim(),
+          'warrantyUntil': item.warrantyUntil,
+          'installedOn': item.installedOn,
+          'installationKm': km,
+        });
+      }
+      final total = sumMoneyStrings(subtotals);
+      if (parsed.isEmpty || total == null) {
+        setState(
+          () => _error = 'La suma de subtotales de repuestos debe ser mayor que cero.',
+        );
+        return;
+      }
+      finalAmount = total;
+      itemsPayload = parsed;
     }
     if (finalAmount == null || _categoryId == null || _paymentMethodId == null) {
       return;
@@ -806,6 +1014,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
             : _reference.text.trim(),
         'operationDate': _operationDate,
         'fuel': ?fuelPayload,
+        'items': ?itemsPayload,
       },
       attachment: _attachment,
       preserveAttachment: _preserveAttachment,
@@ -929,6 +1138,13 @@ class _MovementCard extends StatelessWidget {
               Text(_fuelSummary(fuel, vehicles, movement['vehicleId'])),
               if (fuel['station'] case final String station when station.isNotEmpty)
                 Text('Estación: $station'),
+            ],
+            if (movement['items'] is List &&
+                (movement['items'] as List).isNotEmpty) ...[
+              Text(
+                'Repuestos (${(movement['items'] as List).length}): '
+                '${(movement['items'] as List).whereType<Json>().map((item) => '${item['name']} (Bs ${item['subtotal']})').join(', ')}',
+              ),
             ],
             Text(
               'Fecha: ${_displayDate(movement['operationDate'] as String? ?? '')}',
@@ -1114,6 +1330,28 @@ String? normalizeDecimal4(String value) {
   return '$whole.$frac';
 }
 
+BigInt? _parseScaled4NonNegative(String value) {
+  final normalized = value.trim().replaceAll(',', '.');
+  if (!RegExp(r'^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$').hasMatch(normalized)) {
+    return null;
+  }
+  final parts = normalized.split('.');
+  final whole = BigInt.parse(parts.first);
+  final frac = BigInt.parse(
+    (parts.length == 1 ? '' : parts[1]).padRight(4, '0'),
+  );
+  return whole * BigInt.from(10000) + frac;
+}
+
+String? normalizeNonNegativeDecimal4(String value) {
+  final scaled = _parseScaled4NonNegative(value);
+  if (scaled == null) return null;
+  final scale = BigInt.from(10000);
+  final whole = scaled ~/ scale;
+  final frac = (scaled % scale).toString().padLeft(4, '0');
+  return '$whole.$frac';
+}
+
 String? calculateFuelAmount(String quantity, String unitPrice) {
   final q = _parseScaled4(quantity);
   final p = _parseScaled4(unitPrice);
@@ -1124,6 +1362,77 @@ String? calculateFuelAmount(String quantity, String unitPrice) {
   final whole = cents ~/ hundred;
   final frac = (cents % hundred).toString().padLeft(2, '0');
   return '$whole.$frac';
+}
+
+String? calculatePartItemSubtotal(String quantity, String unitPrice) {
+  final q = _parseScaled4(quantity);
+  final p = _parseScaled4NonNegative(unitPrice);
+  if (q == null || p == null) return null;
+  final cents = (q * p + BigInt.from(500000)) ~/ BigInt.from(1000000);
+  final hundred = BigInt.from(100);
+  final whole = cents ~/ hundred;
+  final frac = (cents % hundred).toString().padLeft(2, '0');
+  return '$whole.$frac';
+}
+
+String? sumMoneyStrings(Iterable<String?> values) {
+  var totalCents = BigInt.zero;
+  var count = 0;
+  for (final value in values) {
+    if (value == null || !RegExp(r'^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$').hasMatch(value)) {
+      return null;
+    }
+    final parts = value.split('.');
+    totalCents += BigInt.parse(parts[0]) * BigInt.from(100) + BigInt.parse(parts[1]);
+    count += 1;
+  }
+  if (count == 0 || totalCents <= BigInt.zero) return null;
+  final hundred = BigInt.from(100);
+  final whole = totalCents ~/ hundred;
+  final frac = (totalCents % hundred).toString().padLeft(2, '0');
+  return '$whole.$frac';
+}
+
+class _PartItemControllers {
+  _PartItemControllers({
+    String name = '',
+    String quantity = '1',
+    String unitPrice = '',
+    String brand = '',
+    this.warrantyUntil,
+    this.installedOn,
+    String installationKm = '',
+  }) : name = TextEditingController(text: name),
+       quantity = TextEditingController(text: quantity),
+       unitPrice = TextEditingController(text: unitPrice),
+       brand = TextEditingController(text: brand),
+       installationKm = TextEditingController(text: installationKm);
+
+  factory _PartItemControllers.fromJson(Json raw) => _PartItemControllers(
+    name: raw['name'] as String? ?? '',
+    quantity: raw['quantity'] as String? ?? '1',
+    unitPrice: raw['unitPrice'] as String? ?? '',
+    brand: raw['brand'] as String? ?? '',
+    warrantyUntil: raw['warrantyUntil'] as String?,
+    installedOn: raw['installedOn'] as String?,
+    installationKm: raw['installationKm']?.toString() ?? '',
+  );
+
+  final TextEditingController name;
+  final TextEditingController quantity;
+  final TextEditingController unitPrice;
+  final TextEditingController brand;
+  final TextEditingController installationKm;
+  final String? warrantyUntil;
+  final String? installedOn;
+
+  void dispose() {
+    name.dispose();
+    quantity.dispose();
+    unitPrice.dispose();
+    brand.dispose();
+    installationKm.dispose();
+  }
 }
 
 String _laPazToday() {

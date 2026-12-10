@@ -28,7 +28,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-010 | Finanzas web | 009 | Validada en desarrollo |
 | TASK-011 | Finanzas móvil offline | 007,008,009,010 | Validada en desarrollo |
 | TASK-012 | Combustible | 009,010,011 | Validada en desarrollo |
-| TASK-013 | Repuestos | 009,010,011 | Pendiente |
+| TASK-013 | Repuestos | 009,010,011 | En validación |
 | TASK-014 | Importación Excel | 009,012,013 | Pendiente |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
 | TASK-016 | Auditoría y hardening | 015 | Pendiente |

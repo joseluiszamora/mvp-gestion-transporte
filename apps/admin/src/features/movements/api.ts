@@ -22,6 +22,27 @@ export type FuelInput = {
   fullTank: boolean;
   station: string | null;
 };
+export type PartItemDetail = {
+  id: string;
+  name: string;
+  quantity: string;
+  unitPrice: string;
+  subtotal: string;
+  brand: string | null;
+  warrantyUntil: string | null;
+  installedOn: string | null;
+  installationKm: number | null;
+};
+export type PartItemInput = {
+  name: string;
+  quantity: string;
+  unitPrice: string;
+  subtotal: string;
+  brand: string | null;
+  warrantyUntil: string | null;
+  installedOn: string | null;
+  installationKm: number | null;
+};
 export type Movement = {
   id: string;
   type: MovementType;
@@ -46,6 +67,7 @@ export type Movement = {
   updatedAt: string;
   attachments: MovementAttachment[];
   fuel: FuelDetail | null;
+  items: PartItemDetail[];
 };
 
 export type MovementPage = { data: Movement[]; nextCursor: string | null };
@@ -70,16 +92,21 @@ export type MovementInput = {
   reference: string | null;
   operationDate: string;
   fuel: FuelInput | null;
+  items: PartItemInput[] | null;
 };
 
 const decimal4 = /^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/;
 
-function toScaled4(raw: string): bigint | null {
+function toScaled4(raw: string, allowZero = false): bigint | null {
   const normalized = raw.trim().replace(',', '.');
   if (!decimal4.test(normalized)) return null;
   const [intPart, fracPart = ''] = normalized.split('.');
   const scaled = BigInt(intPart) * 10_000n + BigInt(fracPart.padEnd(4, '0'));
-  return scaled > 0n ? scaled : null;
+  return allowZero ? scaled : scaled > 0n ? scaled : null;
+}
+
+function formatCents(cents: bigint): string {
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
 
 export function calculateFuelTotal(quantityRaw: string, unitPriceRaw: string): string | null {
@@ -88,11 +115,36 @@ export function calculateFuelTotal(quantityRaw: string, unitPriceRaw: string): s
   if (q === null || p === null) return null;
   const cents = (q * p + 500_000n) / 1_000_000n;
   if (cents <= 0n) return null;
-  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
+  return formatCents(cents);
+}
+
+export function calculatePartSubtotal(quantityRaw: string, unitPriceRaw: string): string | null {
+  const q = toScaled4(quantityRaw, false);
+  const p = toScaled4(unitPriceRaw, true);
+  if (q === null || p === null) return null;
+  const cents = (q * p + 500_000n) / 1_000_000n;
+  return formatCents(cents);
+}
+
+export function sumMoneyValues(values: readonly (string | null)[]): string | null {
+  if (!values.length) return null;
+  let totalCents = 0n;
+  for (const value of values) {
+    if (!value || !/^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/.test(value)) return null;
+    const [whole, frac] = value.split('.');
+    totalCents += BigInt(whole) * 100n + BigInt(frac);
+  }
+  return totalCents > 0n ? formatCents(totalCents) : null;
 }
 
 export function normalizeDecimal4(raw: string): string | null {
-  const scaled = toScaled4(raw);
+  const scaled = toScaled4(raw, false);
+  if (scaled === null) return null;
+  return `${scaled / 10_000n}.${(scaled % 10_000n).toString().padStart(4, '0')}`;
+}
+
+export function normalizeNonNegativeDecimal4(raw: string): string | null {
+  const scaled = toScaled4(raw, true);
   if (scaled === null) return null;
   return `${scaled / 10_000n}.${(scaled % 10_000n).toString().padStart(4, '0')}`;
 }

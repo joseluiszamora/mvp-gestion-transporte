@@ -33,6 +33,7 @@ model Company {
   financialCategories  FinancialCategory[]
   financialMovements   FinancialMovement[]
   financialAttachments FinancialMovementAttachment[]
+  financialItems       FinancialMovementItem[]
   fuelRecords          FuelRecord[]
 
   vehicles Vehicle[]
@@ -365,6 +366,7 @@ model FinancialMovement {
   createdAt       DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime                      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   attachments     FinancialMovementAttachment[]
+  items           FinancialMovementItem[]
   fuelRecord      FuelRecord?
   odometerLogs    VehicleOdometerLog[]
 
@@ -423,6 +425,30 @@ model FuelRecord {
   @@unique([companyId, movementId])
   @@index([companyId, fuelTypeId])
   @@map("fuel_records")
+}
+
+model FinancialMovementItem {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  movementId     String    @map("movement_id") @db.Uuid
+  position       Int
+  name           String
+  quantity       Decimal   @db.Decimal(14, 4)
+  unitPrice      Decimal   @map("unit_price") @db.Decimal(14, 4)
+  subtotal       Decimal   @db.Decimal(14, 2)
+  brand          String?
+  warrantyUntil  DateTime? @map("warranty_until") @db.Date
+  installedOn    DateTime? @map("installed_on") @db.Date
+  installationKm Int?      @map("installation_km")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movement FinancialMovement @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, movementId, position])
+  @@index([companyId, movementId])
+  @@map("financial_movement_items")
 }
 
 enum VehicleStatus {

@@ -4,7 +4,7 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import { hasTenantPermission } from '../auth/auth-repository.js';
 import type { Actor } from '../auth/auth-service.js';
 import type { SyncOperation } from '../sync/sync-service.js';
-import { createMovement, fuelTotalAmount } from './movement-input.js';
+import { createMovement, fuelTotalAmount, partItemsTotal } from './movement-input.js';
 import type { CreateMovement, FuelRecordFilters, MovementFilters, PatchMovement } from './movement-input.js';
 import { movementPermissions } from './movement-permissions.js';
 
@@ -31,6 +31,20 @@ const movementView = {
   vehicle: { select: { id: true, code: true, plate: true } },
   supplier: { select: { id: true, name: true } },
   attachments: { orderBy: { createdAt: 'asc' }, select: { id: true, mime: true, size: true, createdAt: true } },
+  items: {
+    orderBy: { position: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      quantity: true,
+      unitPrice: true,
+      subtotal: true,
+      brand: true,
+      warrantyUntil: true,
+      installedOn: true,
+      installationKm: true,
+    },
+  },
   fuelRecord: {
     select: {
       id: true,
@@ -75,6 +89,17 @@ function movementJson(row: MovementView) {
     paymentMethod: row.paymentMethod,
     supplier: row.supplier,
     attachments: row.attachments.map(({ id, mime, size, createdAt }) => ({ id, mime, size, createdAt: createdAt.toISOString() })),
+    items: row.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity.toFixed(4),
+      unitPrice: item.unitPrice.toFixed(4),
+      subtotal: item.subtotal.toFixed(2),
+      brand: item.brand,
+      warrantyUntil: item.warrantyUntil ? dateOnly(item.warrantyUntil) : null,
+      installedOn: item.installedOn ? dateOnly(item.installedOn) : null,
+      installationKm: item.installationKm,
+    })),
     fuel: row.fuelRecord
       ? {
         id: row.fuelRecord.id,
@@ -143,6 +168,18 @@ function creationHash(input: CreateMovement) {
       station: input.fuel.station ?? null,
     };
   }
+  if (input.items?.length) {
+    canonical.items = input.items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity.toFixed(4),
+      unitPrice: item.unitPrice.toFixed(4),
+      subtotal: item.subtotal.toFixed(2),
+      brand: item.brand ?? null,
+      warrantyUntil: item.warrantyUntil ? dateOnly(item.warrantyUntil) : null,
+      installedOn: item.installedOn ? dateOnly(item.installedOn) : null,
+      installationKm: item.installationKm ?? null,
+    }));
+  }
   return createHash('sha256').update(stableJson(canonical)).digest('hex');
 }
 
@@ -192,13 +229,16 @@ async function checkReferences(
     select: { kind: true },
   });
   if (!category) throw invalid('Selecciona una categoría activa del tipo correcto y de tu empresa.');
-  if (category.kind === 'PART') {
-    throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere el detalle de repuestos de su módulo.');
+  if (category.kind === 'PART' && (!input.items || input.items.length === 0)) {
+    throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere registrar al menos un ítem de repuesto.');
+  }
+  if (category.kind !== 'PART' && input.items && input.items.length > 0) {
+    throw invalid('El detalle de repuestos solo aplica a categorías de tipo repuestos.');
   }
   if (category.kind === 'FUEL' && !input.fuel) {
     throw new MovementError(422, 'FINANCIAL_DETAIL_REQUIRED', 'Esta categoría requiere registrar el detalle de combustible.');
   }
-  if (category.kind === 'GENERAL' && input.fuel) {
+  if (category.kind !== 'FUEL' && input.fuel) {
     throw invalid('El detalle de combustible solo aplica a categorías de tipo combustible.');
   }
 
@@ -265,6 +305,13 @@ async function checkReferences(
       select: { fuelTypeId: true },
     });
     if (!admitted) throw invalid('El combustible seleccionado no está habilitado para este vehículo.');
+  }
+
+  if (input.items?.length) {
+    const expected = partItemsTotal(input.items);
+    if (!expected.equals(input.amount)) {
+      throw invalid(`El importe debe coincidir con la suma de subtotales (${expected.toFixed(2)}).`);
+    }
   }
 }
 
@@ -493,6 +540,24 @@ async function createInTransaction(
     });
   }
 
+  if (input.items?.length) {
+    await tx.financialMovementItem.createMany({
+      data: input.items.map((item, position) => ({
+        companyId: actor.companyId,
+        movementId: input.id,
+        position,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subtotal: item.subtotal,
+        brand: item.brand ?? null,
+        warrantyUntil: item.warrantyUntil ?? null,
+        installedOn: item.installedOn ?? null,
+        installationKm: item.installationKm ?? null,
+      })),
+    });
+  }
+
   if (input.fuel && input.vehicleId && odometerTime) {
     await tx.vehicleOdometerLog.create({
       data: {
@@ -541,6 +606,18 @@ function commandFrom(row: MovementView) {
         station: row.fuelRecord.station,
       }
       : null,
+    items: row.items.length
+      ? row.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity.toFixed(4),
+        unitPrice: item.unitPrice.toFixed(4),
+        subtotal: item.subtotal.toFixed(2),
+        brand: item.brand,
+        warrantyUntil: item.warrantyUntil ? dateOnly(item.warrantyUntil) : null,
+        installedOn: item.installedOn ? dateOnly(item.installedOn) : null,
+        installationKm: item.installationKm,
+      }))
+      : null,
   };
 }
 
@@ -563,6 +640,17 @@ function inputChanges(input: PatchMovement) {
         fullTank: input.fuel.fullTank,
         station: input.fuel.station ?? null,
       };
+    } else if (key === 'items' && input.items) {
+      values[key] = input.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity.toFixed(4),
+        unitPrice: item.unitPrice.toFixed(4),
+        subtotal: item.subtotal.toFixed(2),
+        brand: item.brand ?? null,
+        warrantyUntil: item.warrantyUntil ? dateOnly(item.warrantyUntil) : null,
+        installedOn: item.installedOn ? dateOnly(item.installedOn) : null,
+        installationKm: item.installationKm ?? null,
+      }));
     } else {
       values[key] = value;
     }
@@ -700,6 +788,31 @@ async function updateInTransaction(
       });
       affectedVehicles.add(activeOdometer.vehicleId);
     }
+  }
+
+  if (candidate.items?.length) {
+    await tx.financialMovementItem.deleteMany({
+      where: { companyId: actor.companyId, movementId: id },
+    });
+    await tx.financialMovementItem.createMany({
+      data: candidate.items.map((item, position) => ({
+        companyId: actor.companyId,
+        movementId: id,
+        position,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subtotal: item.subtotal,
+        brand: item.brand ?? null,
+        warrantyUntil: item.warrantyUntil ?? null,
+        installedOn: item.installedOn ?? null,
+        installationKm: item.installationKm ?? null,
+      })),
+    });
+  } else if (previous.items.length > 0) {
+    await tx.financialMovementItem.deleteMany({
+      where: { companyId: actor.companyId, movementId: id },
+    });
   }
 
   for (const vehicleId of affectedVehicles) {

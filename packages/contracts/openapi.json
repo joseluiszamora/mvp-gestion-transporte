@@ -5377,6 +5377,134 @@
                 "type": "null"
               }
             ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MovementItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "quantity",
+          "unitPrice",
+          "subtotal",
+          "brand",
+          "warrantyUntil",
+          "installedOn",
+          "installationKm"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}\\.[0-9]{4}$"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}\\.[0-9]{4}$"
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^[0-9]{1,12}\\.[0-9]{2}$"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "warrantyUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "installedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "installationKm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "MovementItemInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "quantity",
+          "unitPrice"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,4})?$"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,4})?$"
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "warrantyUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "installedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "installationKm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -5509,6 +5637,21 @@
                 "type": "null"
               }
             ]
+          },
+          "items": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/MovementItemInput"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -5602,6 +5745,21 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/FuelInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/MovementItemInput"
+                }
               },
               {
                 "type": "null"
