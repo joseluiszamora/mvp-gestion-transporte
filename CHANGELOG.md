@@ -1,5 +1,11 @@
 # Changelog
 
+## En validación — TASK-017 (Preparación producción)
+
+- Runbook de producción y procedimientos de respaldo/restauración/rollback documentados en `docs/deployment.md`.
+- Smoke tests en producción verificados contra `https://mvp-gestion-transporte.vercel.app` (`GET /api/v1/health` y `GET /api/v1/ready` en `200 OK`, región `cle1`) y Neon PostgreSQL (14/14 migraciones).
+- Pendiente bajo custodia humana: firma del APK Android release con keystore privado y aprobación final de salida a producción.
+
 ## Validada en desarrollo — TASK-016 (Auditoría y hardening)
 
 - Endpoint de auditoría de solo lectura `GET /api/v1/audit-logs` con alcance por empresa y rol (Admin completo, Supervisor solo `financial-movement`, Conductor/Consulta `403`), redacción defensiva de claves sensibles y cabeceras HTTP de seguridad globales en `apps/api`.

@@ -49,3 +49,26 @@ Durante el mantenimiento, con todos los procesos de escritura detenidos, concili
 ## Cursor de sincronización
 
 Configura `SYNC_CURSOR_SECRET` con al menos 32 bytes aleatorios y conserva el mismo valor entre reinicios de la API. Si se omite, el servidor usa una clave aleatoria de proceso; los cursores móviles se invalidan al reiniciar y cada cliente deberá descargar un snapshot nuevo. No registrar este secreto ni guardarlo en Git.
+
+## Runbook de producción (TASK-017)
+
+### Topología activa
+- **Admin Web**: Vercel (`mvp-gestion-transporte`, https://mvp-gestion-transporte.vercel.app), proxy `/api/v1/*` hacia la API.
+- **API**: Vercel (`mvp-gestion-transporte-api`, https://mvp-gestion-transporte-api.vercel.app), Express sobre Node 24 en región `cle1` (`us-east-2`).
+- **Base de datos**: Neon PostgreSQL (`us-east-2`, 14/14 migraciones aplicadas, TLS obligatorio).
+- **Archivos privados**: Vercel Blob privado (`mvp-gestion-transporte-files`, `access: private`, región `cle1`, límite 4 MiB por archivo).
+
+### Procedimiento de despliegue y rollback
+1. **Respaldo previo obligatorio** antes de cualquier migración:
+   `pg_dump -Fc --no-owner --no-acl -f neondb-YYYYMMDD.dump "$DATABASE_MIGRATION_URL"` (guardar SHA-256 fuera de Git).
+2. **Prueba de restauración aislada** en PostgreSQL 18 (filtrando líneas internas `SET (pg_attver=` de Neon al restaurar en PostgreSQL estándar) + `prisma migrate deploy`.
+3. **Migración en Neon**: ejecutar `prisma migrate deploy` con `DATABASE_MIGRATION_URL` y comprobar `prisma migrate status`.
+4. **Despliegue Vercel**: merge a `main` despliega web y API automáticamente; rollback instantáneo desde Vercel Deployments (instant rollback a deployment `READY` previo).
+5. **Smoke tests post-despliegue**:
+   - `GET https://mvp-gestion-transporte.vercel.app/api/v1/health` → `200 {"status":"ok"}`
+   - `GET https://mvp-gestion-transporte.vercel.app/api/v1/ready` → `200 {"status":"ready"}`
+   - Login web + `/auth/me` + `/auth/refresh` (cookie `__Secure-transporte_refresh` `SameSite=Strict`) + `/auth/logout`.
+
+### Pendiente operativo bajo custodia humana
+- **APK Android release firmado**: generar keystore custodiado fuera de Git, configurar `key.properties` en entorno de firma y compilar `flutter build apk --release --dart-define=API_BASE_URL=https://mvp-gestion-transporte-api.vercel.app/api/v1`.
+- **Cambio de contraseña inicial** del administrador aprovisionado y definición formal de retención/RPO/RTO de respaldos.

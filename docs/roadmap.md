@@ -32,7 +32,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-014 | Importación Excel | 009,012,013 | Validada en desarrollo |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Validada en desarrollo |
 | TASK-016 | Auditoría y hardening | 015 | Validada en desarrollo |
-| TASK-017 | Preparación producción | 016 | Pendiente |
+| TASK-017 | Preparación producción | 016 | En validación |
 
 ## Evidencia reciente
 
@@ -52,6 +52,8 @@ TASK-014 quedó validada en desarrollo con migración aditiva `20261209223000_ex
 
 TASK-015 quedó validada en desarrollo con `/api/v1/reports/dashboard` y `/api/v1/reports/export` (`xlsx`/`pdf`), conciliación exacta con `Prisma.Decimal`, gastos generales separados, margen `null` sin división por cero, panel web `DashboardPanel` y suite `test:reports` en CI (sin cambios de esquema). Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:reports` en PostgreSQL 17; integrada en `main`.
 
-TASK-016 quedó validada en desarrollo con `GET /api/v1/audit-logs` de solo lectura (Admin completo, Supervisor solo `financial-movement`, Conductor/Consulta `403`, redacción defensiva de secretos), cabeceras de seguridad globales en Express, panel web `AuditPanel` y suite negativa `test:audit` en CI. Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:audit` en PostgreSQL 17.
+TASK-016 quedó validada en desarrollo con `GET /api/v1/audit-logs` de solo lectura (Admin completo, Supervisor solo `financial-movement`, Conductor/Consulta `403`, redacción defensiva de secretos), cabeceras de seguridad globales en Express, panel web `AuditPanel` y suite negativa `test:audit` en CI. Verificada con `npm run lint`/`typecheck`/`test`/`build` y `test:audit` en PostgreSQL 17; integrada en `main`.
+
+TASK-017 dejó desplegada y verificada la infraestructura de producción (Vercel Web + API `cle1`, Neon 14/14 migraciones con respaldos/restauración verificados, Vercel Blob privado, smoke tests `health`/`ready`/`auth` en `200` y runbook en `docs/deployment.md`). Queda en **En validación** únicamente por la firma del APK Android release con keystore custodiado por el usuario y la aprobación final de salida a producción.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.
