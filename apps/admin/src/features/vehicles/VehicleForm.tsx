@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ArrowLeft, RefreshCw, Save } from 'lucide-react';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Select } from '../../components/ui/select';
 import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
 import { vehicleStates } from './api';
@@ -55,57 +61,152 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
   }
 
   const availableFuels = [...fuels, ...(current?.fuelTypes.filter(({ id }) => !fuels.some((item) => item.id === id)) ?? [])];
-  if (!types) return (
-    <div className="space-y-3 py-3">
-      {failed ? <button className="auth-link" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>Reintentar</button>
-        : <p role="status">Cargando tipos de vehículo y combustibles…</p>}
-      <button className="auth-link" onClick={onCancel}>Cancelar</button>
-    </div>
-  );
+
+  if (!types) {
+    return (
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-6">
+          {failed ? (
+            <div className="flex items-center gap-3">
+              <p className="text-sm text-muted-foreground">No se pudieron cargar los catálogos de vehículos.</p>
+              <Button variant="outline" size="sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>
+                <RefreshCw className="size-3.5" />
+                Reintentar
+              </Button>
+            </div>
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">Cargando tipos de vehículo y combustibles…</p>
+          )}
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            <ArrowLeft className="size-3.5" />
+            Cancelar
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
-    <form className="mt-4 space-y-4" onSubmit={(event) => void submit(event)} aria-busy={busy}>
-      <h3 className="font-semibold">{current ? 'Editar vehículo' : 'Nuevo vehículo'}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>Código<input name="code" required maxLength={24} defaultValue={current?.code} /></label>
-        <label>Placa<input name="plate" required maxLength={40} defaultValue={current?.plate} /></label>
-        <label>Marca<input name="brand" required maxLength={120} defaultValue={current?.brand} /></label>
-        <label>Modelo<input name="model" required maxLength={120} defaultValue={current?.model} /></label>
-        <label>Tipo de vehículo
-          <select name="vehicleTypeId" required defaultValue={current?.vehicleType.id ?? ''}>
-            <option value="">Selecciona un tipo</option>
-            {current && !types.some(({ id }) => id === current.vehicleType.id) &&
-              <option value={current.vehicleType.id}>{current.vehicleType.name} (inactivo)</option>}
-            {types.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label>Estado
-          <select name="status" defaultValue={current?.status ?? 'ACTIVE'}>
-            {Object.entries(vehicleStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label>Año<input name="year" type="number" min={1886} max={2100} defaultValue={current?.year ?? ''} /></label>
-        <label>Color<input name="color" maxLength={120} defaultValue={current?.color ?? ''} /></label>
-        <label>Chasis<input name="chassis" maxLength={120} defaultValue={current?.chassis ?? ''} /></label>
-        <label>Motor<input name="engine" maxLength={120} defaultValue={current?.engine ?? ''} /></label>
-        <label>Capacidad (kg)<input name="capacityKg" inputMode="decimal" defaultValue={current?.capacityKg ?? ''} /></label>
-        <label>Fecha de compra<input name="purchasedOn" type="date" defaultValue={current?.purchasedOn ?? ''} /></label>
-        <label>Importe de compra (BOB)<input name="purchaseAmount" inputMode="decimal" defaultValue={current?.purchaseAmount ?? ''} /></label>
-        <label>Notas<input name="notes" maxLength={2000} defaultValue={current?.notes ?? ''} /></label>
-      </div>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Combustibles admitidos</legend>
-        {availableFuels.length === 0 && <p className="text-sm text-muted-foreground">No hay combustibles configurados.</p>}
-        {availableFuels.map((fuel) => (
-          <label key={fuel.id} className="flex items-center gap-2">
-            <input name="fuelTypeIds" type="checkbox" className="catalog-check" value={fuel.id}
-              defaultChecked={current?.fuelTypes.some(({ id }) => id === fuel.id) ?? false} />
-            {fuel.name}{fuel.active ? '' : ' (inactivo)'}
-          </label>
-        ))}
-      </fieldset>
-      <button className="auth-submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar vehículo'}</button>
-      <button className="auth-link" type="button" disabled={busy} onClick={onCancel}>Cancelar</button>
-    </form>
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <CardTitle>{current ? `Editar vehículo · ${current.plate}` : 'Nuevo vehículo'}</CardTitle>
+          <CardDescription>
+            {current ? 'Actualiza los datos técnicos, estado o combustibles admitidos.' : 'Registra una nueva unidad en la flota de la empresa.'}
+          </CardDescription>
+        </div>
+        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={onCancel}>
+          <ArrowLeft className="size-3.5" />
+          Volver
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-6" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-code">Código *</Label>
+              <Input id="vf-code" name="code" required maxLength={24} placeholder="Ej. V-001" defaultValue={current?.code} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-plate">Placa *</Label>
+              <Input id="vf-plate" name="plate" required maxLength={40} placeholder="Ej. 1234-ABC" defaultValue={current?.plate} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-status">Estado *</Label>
+              <Select id="vf-status" name="status" defaultValue={current?.status ?? 'ACTIVE'}>
+                {Object.entries(vehicleStates).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-brand">Marca *</Label>
+              <Input id="vf-brand" name="brand" required maxLength={120} placeholder="Ej. Volvo" defaultValue={current?.brand} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-model">Modelo *</Label>
+              <Input id="vf-model" name="model" required maxLength={120} placeholder="Ej. FH16" defaultValue={current?.model} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-type">Tipo de vehículo *</Label>
+              <Select id="vf-type" name="vehicleTypeId" required defaultValue={current?.vehicleType.id ?? ''}>
+                <option value="">Selecciona un tipo</option>
+                {current && !types.some(({ id }) => id === current.vehicleType.id) && (
+                  <option value={current.vehicleType.id}>{current.vehicleType.name} (inactivo)</option>
+                )}
+                {types.map(({ id, name }) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-year">Año</Label>
+              <Input id="vf-year" name="year" type="number" min={1886} max={2100} placeholder="2024" defaultValue={current?.year ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-color">Color</Label>
+              <Input id="vf-color" name="color" maxLength={120} defaultValue={current?.color ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-capacity">Capacidad (kg)</Label>
+              <Input id="vf-capacity" name="capacityKg" inputMode="decimal" defaultValue={current?.capacityKg ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-chassis">Chasis</Label>
+              <Input id="vf-chassis" name="chassis" maxLength={120} defaultValue={current?.chassis ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-engine">Motor</Label>
+              <Input id="vf-engine" name="engine" maxLength={120} defaultValue={current?.engine ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-purchasedOn">Fecha de compra</Label>
+              <Input id="vf-purchasedOn" name="purchasedOn" type="date" defaultValue={current?.purchasedOn ?? ''} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="vf-purchaseAmount">Importe de compra (BOB)</Label>
+              <Input id="vf-purchaseAmount" name="purchaseAmount" inputMode="decimal" placeholder="0.00" defaultValue={current?.purchaseAmount ?? ''} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="vf-notes">Notas</Label>
+              <Input id="vf-notes" name="notes" maxLength={2000} defaultValue={current?.notes ?? ''} />
+            </div>
+          </div>
+
+          <fieldset className="space-y-2.5 rounded-lg border border-border p-4">
+            <legend className="px-1 text-sm font-medium">Combustibles admitidos</legend>
+            {availableFuels.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No hay combustibles configurados en Catálogos.</p>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                {availableFuels.map((fuel) => (
+                  <label
+                    key={fuel.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm transition-colors hover:bg-muted/60"
+                  >
+                    <input
+                      name="fuelTypeIds"
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      value={fuel.id}
+                      defaultChecked={current?.fuelTypes.some(({ id }) => id === fuel.id) ?? false}
+                    />
+                    <span>{fuel.name}{fuel.active ? '' : ' (inactivo)'}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            <Button variant="outline" type="button" disabled={busy} onClick={onCancel}>Cancelar</Button>
+            <Button type="submit" disabled={busy}>
+              <Save className="size-4" />
+              {busy ? 'Guardando…' : 'Guardar vehículo'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

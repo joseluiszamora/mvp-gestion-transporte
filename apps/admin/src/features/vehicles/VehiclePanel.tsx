@@ -1,16 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+  ArrowLeft,
+  Camera,
+  ChevronRight,
+  Download,
+  FileText,
+  Gauge,
+  Pencil,
+  Plus,
+  Search,
+  Truck,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { Alert } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Select } from '../../components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { cn } from '../../lib/utils';
 import { ApiError, errorMessage } from '../auth/api';
 import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
 import { vehicleApi, vehicleStates } from './api';
-import type { Assignment, Document, Reading, Vehicle } from './api';
+import type { Assignment, Document, Reading, Vehicle, VehicleStatus } from './api';
 import { VehicleForm } from './VehicleForm';
 
 type LoadPage<T> = (cursor?: string) => Promise<{ data: T[]; nextCursor: string | null }>;
 type Driver = { id: string; name: string; emailNormalized: string };
+
 const dateTime = new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/La_Paz' });
 const localTime = (value: string) => dateTime.format(new Date(value));
+const kmFormat = new Intl.NumberFormat('es-BO');
+
+function statusBadgeVariant(status: VehicleStatus): 'success' | 'warning' | 'secondary' | 'destructive' {
+  if (status === 'ACTIVE') return 'success';
+  if (status === 'MAINTENANCE') return 'warning';
+  if (status === 'OUT_OF_SERVICE') return 'destructive';
+  return 'secondary';
+}
 
 function usePage<T>(loadPage: LoadPage<T>, fail: (error: unknown) => void) {
   const [rows, setRows] = useState<T[]>([]);
@@ -20,7 +53,7 @@ function usePage<T>(loadPage: LoadPage<T>, fail: (error: unknown) => void) {
     setLoading(true);
     try {
       const { data, nextCursor } = await loadPage(after);
-      setRows((old) => after ? [...old, ...data] : data);
+      setRows((old) => (after ? [...old, ...data] : data));
       setCursor(nextCursor ?? undefined);
     } catch (error) {
       fail(error);
@@ -34,9 +67,15 @@ function usePage<T>(loadPage: LoadPage<T>, fail: (error: unknown) => void) {
 }
 
 function More({ cursor, loading, load }: { cursor?: string; loading: boolean; load: (cursor?: string) => Promise<void> }) {
-  if (loading) return <p role="status" className="text-sm text-muted-foreground">Cargando…</p>;
+  if (loading) return <p role="status" className="py-2 text-sm text-muted-foreground">Cargando…</p>;
   if (!cursor) return null;
-  return <button type="button" className="auth-link" onClick={() => void load(cursor)}>Ver más</button>;
+  return (
+    <div className="pt-2">
+      <Button type="button" variant="outline" size="sm" onClick={() => void load(cursor)}>
+        Cargar más
+      </Button>
+    </div>
+  );
 }
 
 function VehiclePhotoPanel({ vehicle, manage, onChange, fail, notify }: {
@@ -85,22 +124,47 @@ function VehiclePhotoPanel({ vehicle, manage, onChange, fail, notify }: {
     finally { setSaving(false); }
   }
 
-  if (!vehicle.photo) return manage ? (
-    <form className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" aria-busy={saving}
-      onSubmit={(event) => void attach(event)}>
-      <label>Foto del vehículo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} /></label>
-      <button className="auth-link" disabled={saving}>{saving ? 'Guardando…' : 'Adjuntar foto'}</button>
-    </form>
-  ) : null;
+  if (!vehicle.photo) {
+    return manage ? (
+      <form
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-4"
+        aria-busy={saving}
+        onSubmit={(event) => void attach(event)}
+      >
+        <div className="min-w-[220px] flex-1 space-y-1.5">
+          <Label htmlFor="vehicle-photo-upload">Foto del vehículo (JPG, PNG o WebP, máx. 4 MiB)</Label>
+          <Input id="vehicle-photo-upload" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} />
+        </div>
+        <Button type="submit" variant="outline" size="sm" disabled={saving}>
+          <Upload className="size-3.5" />
+          {saving ? 'Guardando…' : 'Adjuntar foto'}
+        </Button>
+      </form>
+    ) : null;
+  }
 
   return (
-    <div className="space-y-2">
-      <button type="button" className="auth-link" aria-expanded={preview} onClick={() => {
-        if (preview) setUrl(undefined);
-        setPreview(!preview);
-      }}>{preview ? 'Ocultar foto' : 'Ver foto'}</button>
+    <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <Camera className="size-4 text-muted-foreground" />
+          Fotografía del vehículo
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-expanded={preview}
+          onClick={() => {
+            if (preview) setUrl(undefined);
+            setPreview(!preview);
+          }}
+        >
+          {preview ? 'Ocultar foto' : 'Ver foto'}
+        </Button>
+      </div>
       {preview && (url
-        ? <img src={url} alt={`Foto del vehículo ${plate}`} className="block max-h-72 max-w-full rounded-lg object-contain" />
+        ? <img src={url} alt={`Foto del vehículo ${plate}`} className="block max-h-72 max-w-full rounded-lg border border-border object-contain" />
         : <p role="status" className="text-sm text-muted-foreground">Cargando foto…</p>)}
     </div>
   );
@@ -114,30 +178,103 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
   fail: (failure: unknown) => void;
   notify: (message: string) => void;
 }) {
-  const [selected, select] = useState<'odometer' | 'documents' | 'assignments'>('odometer');
+  const [selectedTab, setSelectedTab] = useState<'odometer' | 'documents' | 'assignments'>('odometer');
+
+  const tabs = [
+    { id: 'odometer' as const, label: 'Kilometraje', icon: Gauge, visible: true },
+    { id: 'documents' as const, label: 'Documentos', icon: FileText, visible: staff },
+    { id: 'assignments' as const, label: 'Asignaciones', icon: Users, visible: staff && manage },
+  ].filter((t) => t.visible);
+
+  const activeTab = tabs.some((t) => t.id === selectedTab) ? selectedTab : 'odometer';
+
   return (
-    <div className="space-y-4">
-      <h3 className="font-semibold">{vehicle.brand} {vehicle.model} · {vehicle.plate}</h3>
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div><dt>Código</dt><dd>{vehicle.code}</dd></div>
-        <div><dt>Estado</dt><dd>{vehicleStates[vehicle.status]}</dd></div>
-        <div><dt>Tipo de vehículo</dt><dd>{vehicle.vehicleType.name}</dd></div>
-        <div><dt>Combustibles</dt><dd>{vehicle.fuelTypes.map((fuel) => fuel.name).join(', ') || 'Sin registrar'}</dd></div>
-        <div><dt>Kilometraje</dt><dd>{vehicle.latestOdometer ? `${vehicle.latestOdometer.km} km` : 'Sin lecturas'}</dd></div>
-        {vehicle.purchaseAmount != null && <div><dt>Importe de compra</dt><dd>Bs {vehicle.purchaseAmount}</dd></div>}
-      </dl>
-      <VehiclePhotoPanel vehicle={vehicle} manage={manage} onChange={onChange} fail={fail} notify={notify} />
-      {staff && (
-        <label>Sección del vehículo
-          <select value={selected} onChange={(event) => select(event.target.value as typeof selected)}>
-            <option value="odometer">Kilometraje</option><option value="documents">Documentos</option>
-            {manage && <option value="assignments">Asignaciones</option>}
-          </select>
-        </label>
+    <div className="space-y-5">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex flex-wrap items-center gap-2.5 text-xl">
+                <span>{vehicle.brand} {vehicle.model}</span>
+                <Badge variant="outline" className="font-mono text-xs">{vehicle.plate}</Badge>
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Código {vehicle.code} · {vehicle.vehicleType.name}
+                {vehicle.year ? ` · ${vehicle.year}` : ''}
+              </CardDescription>
+            </div>
+            <Badge variant={statusBadgeVariant(vehicle.status)}>{vehicleStates[vehicle.status]}</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-border bg-muted/20 p-3">
+              <dt className="text-xs font-medium text-muted-foreground">Kilometraje actual</dt>
+              <dd className="mt-1 text-base font-semibold">
+                {vehicle.latestOdometer ? `${kmFormat.format(vehicle.latestOdometer.km)} km` : 'Sin lecturas'}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/20 p-3">
+              <dt className="text-xs font-medium text-muted-foreground">Combustibles</dt>
+              <dd className="mt-1 font-medium">
+                {vehicle.fuelTypes.map((fuel) => fuel.name).join(', ') || 'Sin registrar'}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/20 p-3">
+              <dt className="text-xs font-medium text-muted-foreground">Capacidad / Color</dt>
+              <dd className="mt-1 font-medium">
+                {[vehicle.capacityKg ? `${vehicle.capacityKg} kg` : null, vehicle.color].filter(Boolean).join(' · ') || '—'}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/20 p-3">
+              <dt className="text-xs font-medium text-muted-foreground">Importe de compra</dt>
+              <dd className="mt-1 font-medium">
+                {vehicle.purchaseAmount != null ? `Bs ${vehicle.purchaseAmount}` : '—'}
+              </dd>
+            </div>
+          </dl>
+
+          {vehicle.notes && (
+            <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm">
+              <p className="text-xs font-medium text-muted-foreground">Notas</p>
+              <p className="mt-1">{vehicle.notes}</p>
+            </div>
+          )}
+
+          <VehiclePhotoPanel vehicle={vehicle} manage={manage} onChange={onChange} fail={fail} notify={notify} />
+        </CardContent>
+      </Card>
+
+      {tabs.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 border-b border-border pb-2" role="tablist" aria-label="Secciones del vehículo">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setSelectedTab(tab.id)}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <Icon className="size-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       )}
-      {selected === 'odometer' && <Odometer vehicleId={vehicle.id} manage={manage} onChange={onChange} fail={fail} notify={notify} />}
-      {selected === 'documents' && <Documents vehicleId={vehicle.id} manage={manage} fail={fail} notify={notify} />}
-      {selected === 'assignments' && <Assignments vehicleId={vehicle.id} fail={fail} notify={notify} />}
+
+      {activeTab === 'odometer' && <Odometer vehicleId={vehicle.id} manage={manage} onChange={onChange} fail={fail} notify={notify} />}
+      {activeTab === 'documents' && <Documents vehicleId={vehicle.id} manage={manage} fail={fail} notify={notify} />}
+      {activeTab === 'assignments' && <Assignments vehicleId={vehicle.id} fail={fail} notify={notify} />}
     </div>
   );
 }
@@ -149,6 +286,7 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
   const items = usePage<Reading>(load, fail);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ id: string; km: number; occurredAt: string }>();
+
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget;
@@ -169,32 +307,67 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
     } catch (error) { fail(error); }
     finally { setBusy(false); }
   }
+
   return (
-    <div className="space-y-3">
-      <h4 className="font-medium">Historial de kilometraje</h4>
-      {manage && (
-        <form className="space-y-3" onSubmit={(event) => void add(event)} aria-busy={busy}>
-          <label>Kilómetros<input name="km" type="number" min={0} max={2147483647} required /></label>
-          <label>Fecha y hora de la lectura (Bolivia)<input name="occurredAt" type="datetime-local" required /></label>
-          <button className="auth-submit" disabled={busy}>{busy ? 'Guardando…' : 'Registrar lectura'}</button>
-        </form>
-      )}
-      {!items.loading && !items.rows.length && <p className="text-sm">Sin lecturas registradas.</p>}
-      <ul className="space-y-2 text-sm">
-        {items.rows.map(({ id, km, occurredAt }) => <li key={id}>{km} km · {localTime(occurredAt)}</li>)}
-      </ul>
-      <More {...items} />
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Historial de kilometraje</CardTitle>
+        <CardDescription>Lecturas registradas en hora de Bolivia (America/La_Paz).</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {manage && (
+          <form className="grid gap-3 rounded-lg border border-border bg-muted/20 p-4 sm:grid-cols-3 sm:items-end" onSubmit={(event) => void add(event)} aria-busy={busy}>
+            <div className="space-y-1.5">
+              <Label htmlFor="odo-km">Kilómetros *</Label>
+              <Input id="odo-km" name="km" type="number" min={0} max={2147483647} placeholder="Ej. 125400" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="odo-at">Fecha y hora (Bolivia) *</Label>
+              <Input id="odo-at" name="occurredAt" type="datetime-local" required />
+            </div>
+            <Button type="submit" disabled={busy}>
+              <Plus className="size-4" />
+              {busy ? 'Guardando…' : 'Registrar lectura'}
+            </Button>
+          </form>
+        )}
+
+        {!items.loading && !items.rows.length ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">Sin lecturas registradas.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Kilometraje</TableHead>
+                <TableHead>Fecha y hora</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.rows.map(({ id, km, occurredAt }) => (
+                <TableRow key={id}>
+                  <TableCell className="font-mono font-medium">{kmFormat.format(km)} km</TableCell>
+                  <TableCell className="text-muted-foreground">{localTime(occurredAt)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <More {...items} />
+      </CardContent>
+    </Card>
   );
 }
 
-function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; manage: boolean; fail: (failure: unknown) => void; notify: (message: string) => void }) {
+function Documents({ vehicleId, manage, fail, notify }: {
+  vehicleId: string; manage: boolean; fail: (failure: unknown) => void; notify: (message: string) => void;
+}) {
   const load = useCallback((cursor?: string) => vehicleApi.documents(vehicleId, cursor), [vehicleId]);
   const items = usePage<Document>(load, fail);
   const [types, setTypes] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
   const [pending, setPending] = useState<{ key: string; id: string }>();
+
   useEffect(() => {
     if (manage) void catalogApi.options().then(({ catalogs }) => setTypes(catalogs['document-types'])).catch(fail);
   }, [fail, manage]);
@@ -254,52 +427,99 @@ function Documents({ vehicleId, manage, fail, notify }: { vehicleId: string; man
     } catch (error) { fail(error); }
     finally { setFileBusy(false); }
   }
+
   return (
-    <div className="space-y-3">
-      <h4 className="font-medium">Documentos del vehículo</h4>
-      {manage && (
-        <form className="space-y-3" onSubmit={(event) => void add(event)} aria-busy={busy}>
-          <label>Tipo de documento
-            <select name="documentTypeId" required>
-              <option value="">Selecciona un tipo</option>
-              {types.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          <label>Número de documento<input name="number" required maxLength={120} /></label>
-          <label>Fecha de emisión<input name="issuedOn" type="date" /></label>
-          <label>Fecha de vencimiento<input name="expiresOn" type="date" /></label>
-          <button className="auth-submit" disabled={busy || !types.length}>{busy ? 'Guardando…' : 'Registrar documento'}</button>
-        </form>
-      )}
-      {!items.loading && !items.rows.length && <p className="text-sm">Sin documentos registrados.</p>}
-      <ul className="space-y-2 break-words text-sm">
-        {items.rows.map((doc) => (
-          <li key={doc.id}>
-            {doc.documentType.name} · {doc.number}
-            {doc.issuedOn && ` · Emisión ${doc.issuedOn}`}{doc.expiresOn && ` · Vence ${doc.expiresOn}`}
-            {doc.attachment ? (
-              <div>
-                <button type="button" className="auth-link" disabled={fileBusy}
-                  aria-label={`Descargar archivo del documento ${doc.number}`} onClick={() => void download(doc)}>Descargar archivo</button>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Documentos del vehículo</CardTitle>
+        <CardDescription>SOAT, inspección técnica, pólizas y respaldos digitales.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {manage && (
+          <form className="grid gap-3 rounded-lg border border-border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-5 sm:items-end" onSubmit={(event) => void add(event)} aria-busy={busy}>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-type">Tipo *</Label>
+              <Select id="doc-type" name="documentTypeId" required>
+                <option value="">Selecciona un tipo</option>
+                {types.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-num">Número *</Label>
+              <Input id="doc-num" name="number" required maxLength={120} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-issued">Emisión</Label>
+              <Input id="doc-issued" name="issuedOn" type="date" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-expires">Vencimiento</Label>
+              <Input id="doc-expires" name="expiresOn" type="date" />
+            </div>
+            <Button type="submit" disabled={busy || !types.length}>
+              <Plus className="size-4" />
+              {busy ? 'Guardando…' : 'Registrar'}
+            </Button>
+          </form>
+        )}
+
+        {!items.loading && !items.rows.length ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">Sin documentos registrados.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {items.rows.map((doc) => (
+              <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3.5 text-sm">
+                <div className="space-y-0.5">
+                  <p className="font-medium">
+                    {doc.documentType.name} <span className="font-mono text-muted-foreground">· {doc.number}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {doc.issuedOn ? `Emisión: ${doc.issuedOn}` : 'Sin fecha de emisión'}
+                    {doc.expiresOn ? ` · Vence: ${doc.expiresOn}` : ''}
+                  </p>
+                </div>
+                {doc.attachment ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={fileBusy}
+                    aria-label={`Descargar archivo del documento ${doc.number}`}
+                    onClick={() => void download(doc)}
+                  >
+                    <Download className="size-3.5" />
+                    Descargar
+                  </Button>
+                ) : manage && (
+                  <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => void attach(event, doc.id)}>
+                    <Input
+                      type="file"
+                      name="attachment"
+                      aria-label={`Archivo para ${doc.number}`}
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      required
+                      disabled={fileBusy}
+                      className="h-8 w-56 text-xs"
+                    />
+                    <Button type="submit" variant="outline" size="sm" disabled={fileBusy}>
+                      <Upload className="size-3.5" />
+                      Adjuntar
+                    </Button>
+                  </form>
+                )}
               </div>
-            ) : manage && (
-              <form className="my-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-                onSubmit={(event) => void attach(event, doc.id)}>
-                <label>Archivo para {doc.number}
-                  <input type="file" name="attachment" accept="application/pdf,image/jpeg,image/png,image/webp" required disabled={fileBusy} />
-                </label>
-                <button className="auth-link" disabled={fileBusy}>Adjuntar archivo</button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
-      <More {...items} />
-    </div>
+            ))}
+          </div>
+        )}
+        <More {...items} />
+      </CardContent>
+    </Card>
   );
 }
 
-function Assignments({ vehicleId, fail, notify }: { vehicleId: string; fail: (failure: unknown) => void; notify: (message: string) => void }) {
+function Assignments({ vehicleId, fail, notify }: {
+  vehicleId: string; fail: (failure: unknown) => void; notify: (message: string) => void;
+}) {
   const load = useCallback((cursor?: string) => vehicleApi.assignments(vehicleId, cursor), [vehicleId]);
   const assignments = usePage<Assignment>(load, fail);
   const drivers = usePage<Driver>(vehicleApi.drivers, fail);
@@ -322,71 +542,99 @@ function Assignments({ vehicleId, fail, notify }: { vehicleId: string; fail: (fa
     const userId = String(new FormData(form).get('userId') ?? '');
     if (userId) void change(userId, false).then(() => form.reset());
   }
+
   return (
-    <div className="space-y-3">
-      <h4 className="font-medium">Asignaciones</h4>
-      <form className="space-y-3" onSubmit={assign} aria-busy={busy}>
-        <label>Conductor
-          <select name="userId" required>
-            <option value="">Selecciona un conductor</option>
-            {drivers.rows.map(({ id, name, emailNormalized }) => <option key={id} value={id}>{name} ({emailNormalized})</option>)}
-          </select>
-        </label>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Asignaciones de conductores</CardTitle>
+        <CardDescription>Conductores autorizados para operar y registrar movimientos en esta unidad.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/20 p-4" onSubmit={assign} aria-busy={busy}>
+          <div className="min-w-[240px] flex-1 space-y-1.5">
+            <Label htmlFor="assign-driver">Conductor *</Label>
+            <Select id="assign-driver" name="userId" required>
+              <option value="">Selecciona un conductor</option>
+              {drivers.rows.map(({ id, name, emailNormalized }) => (
+                <option key={id} value={id}>{name} ({emailNormalized})</option>
+              ))}
+            </Select>
+          </div>
+          <Button type="submit" disabled={busy || !drivers.rows.length}>
+            <Plus className="size-4" />
+            Asignar conductor
+          </Button>
+        </form>
         <More {...drivers} />
-        <button className="auth-submit" disabled={busy || !drivers.rows.length}>Asignar conductor</button>
-      </form>
-      {!assignments.loading && !assignments.rows.length && <p className="text-sm">Sin asignaciones.</p>}
-      <ul className="space-y-2 text-sm">
-        {assignments.rows.map((assignment) => (
-          <li key={assignment.id} className="flex flex-wrap justify-between gap-2">
-            <span>{assignment.membership.user.name} · {assignment.revokedAt ? 'Revocada' : 'Vigente'}</span>
-            {!assignment.revokedAt &&
-              <button className="auth-link" disabled={busy} onClick={() => void change(assignment.userId, true)}>Revocar</button>}
-          </li>
-        ))}
-      </ul>
-      <More {...assignments} />
-    </div>
+
+        {!assignments.loading && !assignments.rows.length ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">Sin asignaciones registradas.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Conductor</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {assignments.rows.map((assignment) => (
+                <TableRow key={assignment.id}>
+                  <TableCell className="font-medium">{assignment.membership.user.name}</TableCell>
+                  <TableCell>
+                    <Badge variant={assignment.revokedAt ? 'secondary' : 'success'}>
+                      {assignment.revokedAt ? 'Revocada' : 'Vigente'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {!assignment.revokedAt && (
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(assignment.userId, true)}>
+                        Revocar
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <More {...assignments} />
+      </CardContent>
+    </Card>
   );
 }
 
 export function VehiclePanel({ manage, staff, onExpired }: {
   manage: boolean; staff: boolean; onExpired: (message: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [selected, setSelected] = useState<Vehicle>();
+  const [editing, setEditing] = useState(false);
+
   const fail = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && failure.status === 401) onExpired('Tu sesión venció. Vuelve a iniciar sesión.');
     else setError(errorMessage(failure));
   }, [onExpired]);
-  return (
-    <section className="mt-7 border-t border-current/15 pt-5" aria-labelledby="vehicle-title">
-      <h2 id="vehicle-title" className="mb-4 text-lg font-semibold">Vehículos</h2>
-      {error && <p role="alert" className="mb-3 rounded-lg bg-red-500/10 p-3 text-sm">{error}</p>}
-      {message && <p role="status" className="mb-3 rounded-lg bg-emerald-500/10 p-3 text-sm">{message}</p>}
-      {open ? <VehicleList manage={manage} staff={staff} fail={fail} notify={(text) => { setError(''); setMessage(text); }} />
-        : <button className="auth-link" onClick={() => setOpen(true)}>Ver vehículos</button>}
-    </section>
-  );
-}
 
-function VehicleList({ manage, staff, fail, notify }: {
-  manage: boolean; staff: boolean; fail: (failure: unknown) => void; notify: (message: string) => void;
-}) {
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Vehicle>();
-  const [editing, edit] = useState(false);
+  const notify = useCallback((text: string) => {
+    setError('');
+    setMessage(text);
+  }, []);
+
   const load = useCallback((cursor?: string) => vehicleApi.list(cursor, search), [search]);
   const items = usePage<Vehicle>(load, fail);
 
   async function save(data: Record<string, unknown>) {
     try {
       setSelected(await vehicleApi.save(data, selected?.id));
-      edit(false);
+      setEditing(false);
       notify('Vehículo guardado.');
       await items.load();
-    } catch (error) { fail(error); }
+    } catch (failure) { fail(failure); }
   }
 
   async function reloadSelected() {
@@ -395,40 +643,185 @@ function VehicleList({ manage, staff, fail, notify }: {
     await items.load();
   }
 
-  if (editing) return <VehicleForm current={selected} onSave={save} onCancel={() => edit(false)} onError={fail} />;
-  if (selected) return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-4">
-        <button className="auth-link" onClick={() => setSelected(undefined)}>Volver al listado</button>
-        {manage && <button className="auth-link" onClick={() => edit(true)}>Editar vehículo</button>}
-      </div>
-      <VehicleDetails vehicle={selected} manage={manage} staff={staff} onChange={reloadSelected} fail={fail} notify={notify} />
-    </div>
-  );
+  const activeCount = items.rows.filter((v) => v.status === 'ACTIVE').length;
+  const maintenanceCount = items.rows.filter((v) => v.status === 'MAINTENANCE').length;
+  const otherCount = items.rows.length - activeCount - maintenanceCount;
 
   return (
-    <div className="space-y-4">
-      <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        setSearch(String(new FormData(event.currentTarget).get('search') ?? '').trim());
-      }}>
-        <label className="grow">Buscar por código o placa<input name="search" maxLength={40} defaultValue={search} /></label>
-        <button className="auth-link pb-3">Buscar</button>
-      </form>
-      {manage && <button className="auth-link" onClick={() => edit(true)}>Nuevo vehículo</button>}
-      {!items.loading && !items.rows.length && <p className="text-sm">No hay vehículos disponibles.</p>}
-      <ul className="space-y-2">
-        {items.rows.map((item) => (
-          <li key={item.id}>
-            <button className="flex w-full flex-wrap justify-between gap-2 rounded-lg border border-current/20 p-3 text-left"
-              onClick={() => setSelected(item)}>
-              <span>{item.plate} · {item.brand} {item.model}</span>
-              <span className="text-sm text-muted-foreground">{vehicleStates[item.status]}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <More {...items} />
-    </div>
+    <section className="space-y-5" aria-labelledby="vehicle-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 id="vehicle-title" className="text-2xl font-bold tracking-tight">Vehículos</h1>
+          <p className="text-sm text-muted-foreground">
+            Gestión de flota, lecturas de kilometraje, documentos y conductores asignados.
+          </p>
+        </div>
+        {!editing && !selected && manage && (
+          <Button onClick={() => { setError(''); setMessage(''); setEditing(true); }}>
+            <Plus className="size-4" />
+            Nuevo vehículo
+          </Button>
+        )}
+        {selected && !editing && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSelected(undefined)}>
+              <ArrowLeft className="size-4" />
+              Volver al listado
+            </Button>
+            {manage && (
+              <Button size="sm" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5" />
+                Editar vehículo
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {message && <Alert variant="success">{message}</Alert>}
+
+      {editing ? (
+        <VehicleForm current={selected} onSave={save} onCancel={() => setEditing(false)} onError={fail} />
+      ) : selected ? (
+        <VehicleDetails vehicle={selected} manage={manage} staff={staff} onChange={reloadSelected} fail={fail} notify={notify} />
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Unidades cargadas</CardDescription>
+                <CardTitle className="text-2xl">{items.rows.length}</CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Activos</CardDescription>
+                <CardTitle className="text-2xl text-emerald-600 dark:text-emerald-400">{activeCount}</CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>En mantenimiento</CardDescription>
+                <CardTitle className="text-2xl text-amber-600 dark:text-amber-400">{maintenanceCount}</CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Inactivos / Fuera de servicio</CardDescription>
+                <CardTitle className="text-2xl text-muted-foreground">{otherCount}</CardTitle>
+              </CardHeader>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSearch(searchInput.trim());
+                }}
+              >
+                <div className="relative min-w-[220px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    name="search"
+                    maxLength={40}
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="Buscar por placa o código…"
+                    className="pl-9"
+                  />
+                </div>
+                <Button type="submit" variant="secondary" size="sm">Buscar</Button>
+                {search && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => { setSearchInput(''); setSearch(''); }}
+                  >
+                    <X className="size-3.5" />
+                    Limpiar
+                  </Button>
+                )}
+              </form>
+            </CardHeader>
+            <CardContent>
+              {!items.loading && !items.rows.length ? (
+                <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+                  <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <Truck className="size-6" />
+                  </div>
+                  <div>
+                    <p className="font-medium">No hay vehículos disponibles</p>
+                    <p className="text-sm text-muted-foreground">
+                      {search ? 'Prueba con otro criterio de búsqueda.' : 'Registra el primer vehículo de tu flota para comenzar.'}
+                    </p>
+                  </div>
+                  {manage && !search && (
+                    <Button size="sm" onClick={() => setEditing(true)}>
+                      <Plus className="size-4" />
+                      Nuevo vehículo
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Placa / Código</TableHead>
+                      <TableHead>Vehículo</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Kilometraje</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="text-right">Detalle</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.rows.map((item) => (
+                      <TableRow
+                        key={item.id}
+                        className="cursor-pointer"
+                        onClick={() => setSelected(item)}
+                      >
+                        <TableCell>
+                          <div className="font-mono font-semibold">{item.plate}</div>
+                          <div className="text-xs text-muted-foreground">{item.code}</div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium">{item.brand} {item.model}</div>
+                          {item.year && <div className="text-xs text-muted-foreground">{item.year}</div>}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{item.vehicleType.name}</TableCell>
+                        <TableCell className="font-mono text-sm">
+                          {item.latestOdometer ? `${kmFormat.format(item.latestOdometer.km)} km` : '—'}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={statusBadgeVariant(item.status)}>{vehicleStates[item.status]}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={(event) => { event.stopPropagation(); setSelected(item); }}
+                          >
+                            Ver
+                            <ChevronRight className="size-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+              <More {...items} />
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </section>
   );
 }

@@ -368,13 +368,11 @@ export function AuthApp() {
             <MovementPanel profile={profile} onExpired={endSession} />
           )}
           {currentSection === 'vehicles' && (
-            <div className="auth-card">
-              <VehiclePanel
-                manage={profile.permissions.includes('vehicles.manage')}
-                staff={profile.permissions.includes('vehicles.read_all')}
-                onExpired={endSession}
-              />
-            </div>
+            <VehiclePanel
+              manage={profile.permissions.includes('vehicles.manage')}
+              staff={profile.permissions.includes('vehicles.read_all')}
+              onExpired={endSession}
+            />
           )}
           {currentSection === 'imports' && (
             <ImportPanel onExpired={endSession} />
