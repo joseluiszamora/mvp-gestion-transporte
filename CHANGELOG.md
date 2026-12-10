@@ -1,5 +1,11 @@
 # Changelog
 
+## Validada en desarrollo — TASK-014 (Importación Excel)
+
+- Migración aditiva `20261209223000_excel_imports`: `import_batches`, `import_rows`, `financial_movements.external_id` (único parcial por empresa), `financial_movements.imported_without_detail` y permiso `imports.manage` (solo `ADMIN`).
+- Endpoints `/api/v1/imports` (`GET /template`, `GET /`, `POST /preview`, `POST /:id/commit`) con `exceljs` (máximo 4 MiB / 5000 filas), validación por fila, fechas Excel/ISO, rechazo de fórmulas, deduplicación por `external_id` y `file_hash`, advertencias de similitud, gastos históricos `FUEL`/`PART` marcados sin detalle y confirmación atómica auditada.
+- Panel web `ImportPanel` en `apps/admin` y suite de integración `test:imports` añadida a CI; validada con 14 migraciones en PostgreSQL 17, 9 suites de integración (11/11) y `npm run lint`/`typecheck`/`test`/`build`.
+
 ## Validada en desarrollo — TASK-013 (Repuestos)
 
 - Migración aditiva `20261209213000_financial_movement_items` y soporte multiítem de compras de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales redondeados *half-up* (`Decimal(14,4)` → `Decimal(14,2)`), idempotencia de reintentos, corrección versionada auditada y anulación que conserva ítems históricos.

@@ -35,6 +35,8 @@ model Company {
   financialAttachments FinancialMovementAttachment[]
   financialItems       FinancialMovementItem[]
   fuelRecords          FuelRecord[]
+  importBatches        ImportBatch[]
+  importRows           ImportRow[]
 
   vehicles Vehicle[]
 
@@ -76,6 +78,7 @@ model CompanyUser {
   updatedFinancialMovements  FinancialMovement[]           @relation("FinancialMovementUpdater")
   voidedFinancialMovements   FinancialMovement[]           @relation("FinancialMovementVoider")
   createdMovementAttachments FinancialMovementAttachment[] @relation("MovementAttachmentCreator")
+  importBatches              ImportBatch[]                 @relation("ImportBatchCreator")
 
   @@unique([companyId, userId])
   @@index([userId])
@@ -361,14 +364,17 @@ model FinancialMovement {
   voidedBy        String?                       @map("voided_by") @db.Uuid
   voidedAt        DateTime?                     @map("voided_at") @db.Timestamptz(3)
   voidReason      String?                       @map("void_reason")
-  version         Int                           @default(1)
-  creationHash    String                        @map("creation_hash") @db.Char(64)
-  createdAt       DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime                      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  attachments     FinancialMovementAttachment[]
-  items           FinancialMovementItem[]
-  fuelRecord      FuelRecord?
-  odometerLogs    VehicleOdometerLog[]
+  version               Int                           @default(1)
+  creationHash          String                        @map("creation_hash") @db.Char(64)
+  externalId            String?                       @map("external_id")
+  importedWithoutDetail Boolean                       @default(false) @map("imported_without_detail")
+  createdAt             DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  attachments           FinancialMovementAttachment[]
+  items                 FinancialMovementItem[]
+  fuelRecord            FuelRecord?
+  odometerLogs          VehicleOdometerLog[]
+  importRows            ImportRow[]
 
   company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicle       Vehicle?          @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -449,6 +455,48 @@ model FinancialMovementItem {
   @@unique([companyId, movementId, position])
   @@index([companyId, movementId])
   @@map("financial_movement_items")
+}
+
+model ImportBatch {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String      @map("company_id") @db.Uuid
+  createdBy    String      @map("created_by") @db.Uuid
+  filename     String
+  fileHash     String      @map("file_hash") @db.Char(64)
+  status       String      @default("PREVIEW")
+  rowCount     Int         @default(0) @map("row_count")
+  errorCount   Int         @default(0) @map("error_count")
+  warningCount Int         @default(0) @map("warning_count")
+  committedAt  DateTime?   @map("committed_at") @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  rows         ImportRow[]
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creator CompanyUser @relation("ImportBatchCreator", fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, createdAt])
+  @@map("import_batches")
+}
+
+model ImportRow {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  batchId           String   @map("batch_id") @db.Uuid
+  rowNumber         Int      @map("row_number")
+  externalId        String?  @map("external_id")
+  normalizedPayload Json?    @map("normalized_payload") @db.JsonB
+  errors            Json     @default("[]") @db.JsonB
+  warnings          Json     @default("[]") @db.JsonB
+  movementId        String?  @map("movement_id") @db.Uuid
+
+  company  Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  batch    ImportBatch        @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  movement FinancialMovement? @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, batchId, rowNumber])
+  @@index([companyId, batchId])
+  @@map("import_rows")
 }
 
 enum VehicleStatus {

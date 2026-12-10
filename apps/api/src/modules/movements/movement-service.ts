@@ -123,6 +123,8 @@ function movementJson(row: MovementView) {
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidReason: row.voidReason,
     version: row.version,
+    externalId: row.externalId,
+    importedWithoutDetail: row.importedWithoutDetail,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
