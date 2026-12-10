@@ -1,10 +1,10 @@
 # Changelog
 
-## En validación — TASK-013 (Repuestos)
+## Validada en desarrollo — TASK-013 (Repuestos)
 
 - Migración aditiva `20261209213000_financial_movement_items` y soporte multiítem de compras de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales redondeados *half-up* (`Decimal(14,4)` → `Decimal(14,2)`), idempotencia de reintentos, corrección versionada auditada y anulación que conserva ítems históricos.
 - Contrato OpenAPI actualizado (`MovementItem`, `MovementItemInput`), formularios multiítem exactos (`BigInt`) en web (`apps/admin`) y móvil offline (`apps/mobile`), y suite de integración `test:parts` añadida a CI.
-- Validado con `npm run lint`, `typecheck`, `test` (5/5), `build`, `flutter analyze` (0) y `flutter test` (19/19). Pendiente ejecutar las 8 suites de integración en PostgreSQL 17 (requiere Docker Desktop iniciado).
+- Validada con 13 migraciones en PostgreSQL 17 local, 8 suites de integración (10/10 pruebas, incluida `test:parts`), `npm run lint`, `typecheck`, `test` (5/5), `build`, `flutter analyze` (0 avisos) y `flutter test` (19/19).
 
 ## Despliegue en Vercel — Web + API + Vercel Blob privado (D36)
 

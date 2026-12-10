@@ -1,5 +1,5 @@
 # TASK-013 — Repuestos
-Estado: en validación (pendiente ejecutar migraciones + 8 suites de integración en PostgreSQL 17 con Docker Desktop)
+Estado: validada en desarrollo
 Dependencias: 009,010,011
 
 ## Objetivo y entregables
@@ -13,5 +13,7 @@ Dependencias: 009,010,011
 - Suma exacta de subtotales redondeados *half-up*, único egreso por compra multiítem, reintentos idempotentes, corrección versionada y anulación histórica correctos.
 
 ## Validación y cierre
-- Validado localmente: `npm run lint`, `npm run typecheck`, `npm test` (5/5, incluye SwaggerParser OpenAPI), `npm run build`, `flutter analyze` (0 avisos) y `flutter test` (19/19 con Flutter 3.47.6).
-- Pendiente para cerrar a *Validada en desarrollo*: iniciar Docker Desktop y ejecutar las 13 migraciones + las 8 suites de integración en PostgreSQL 17 (incluida `test:parts`).
+- `npm run lint`, `npm run typecheck`, `npm test` (5/5, incluye SwaggerParser OpenAPI) y `npm run build` (`tsc` + `vite build`) en verde.
+- PostgreSQL 17 local (Docker Compose): 13/13 migraciones aplicadas (`20261209213000_financial_movement_items` incluida) y 8 suites de integración en verde (`test:tenancy`, `test:auth`, `test:catalogs`, `test:vehicles`, `test:sync`, `test:movements`, `test:fuel`, `test:parts` — 10/10 pruebas).
+- Flutter 3.47.6: `flutter analyze` (0 avisos) y `flutter test` (19/19 pruebas en verde).
+- Pendiente de autorización del usuario: push/merge a `main` y aplicación de la migración `20261209213000_financial_movement_items` en Neon.
