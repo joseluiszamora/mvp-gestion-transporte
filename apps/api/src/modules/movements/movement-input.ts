@@ -40,6 +40,7 @@ export function partItemsTotal(items: readonly { subtotal: Prisma.Decimal }[]) {
 export const financialType = z.enum(['INCOME', 'EXPENSE']);
 export const incomeMode = z.enum(['SERVICE', 'DAILY']);
 export const movementStatus = z.enum(['ACTIVE', 'VOIDED']);
+export const fundingSource = z.enum(['COMPANY', 'USER_LOAN']);
 
 export const businessDate = z.iso.date()
   .refine((value) => {
@@ -93,6 +94,7 @@ const movementFields = {
   paymentMethodId: uuid,
   supplierId: uuid.nullable().optional(),
   relatedUserId: uuid.nullable().optional(),
+  fundingSource: fundingSource.default('COMPANY'),
   amount: money,
   description: text.nullable().optional(),
   reference: z.string().trim().min(1).max(120).nullable().optional(),
@@ -107,6 +109,8 @@ function validateBusinessRules(
     type: 'INCOME' | 'EXPENSE';
     incomeMode?: 'SERVICE' | 'DAILY' | null;
     vehicleId?: string | null;
+    relatedUserId?: string | null;
+    fundingSource?: 'COMPANY' | 'USER_LOAN';
     amount: Prisma.Decimal;
     fuel?: z.output<typeof fuelInput> | null;
     items?: z.output<typeof partItemsInput> | null;
@@ -118,6 +122,9 @@ function validateBusinessRules(
   }
   if (value.type === 'EXPENSE' && value.incomeMode != null) {
     context.addIssue({ code: 'custom', message: 'Un egreso no admite modalidad de ingreso.', path: ['incomeMode'] });
+  }
+  if (value.fundingSource === 'USER_LOAN' && !value.relatedUserId) {
+    context.addIssue({ code: 'custom', message: 'Un préstamo de usuario requiere seleccionar el usuario relacionado.', path: ['relatedUserId'] });
   }
   if (value.fuel != null && value.items != null) {
     context.addIssue({ code: 'custom', message: 'No se puede combinar detalle de combustible con ítems de repuestos.', path: ['items'] });

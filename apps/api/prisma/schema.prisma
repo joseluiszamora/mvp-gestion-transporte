@@ -345,6 +345,11 @@ enum FinancialMovementStatus {
   VOIDED
 }
 
+enum FundingSource {
+  COMPANY
+  USER_LOAN
+}
+
 model FinancialMovement {
   id              String                        @id @db.Uuid
   companyId       String                        @map("company_id") @db.Uuid
@@ -355,6 +360,7 @@ model FinancialMovement {
   paymentMethodId String                        @map("payment_method_id") @db.Uuid
   supplierId      String?                       @map("supplier_id") @db.Uuid
   relatedUserId   String?                       @map("related_user_id") @db.Uuid
+  fundingSource   FundingSource                 @default(COMPANY) @map("funding_source")
   amount          Decimal                       @db.Decimal(14, 2)
   description     String?
   reference       String?

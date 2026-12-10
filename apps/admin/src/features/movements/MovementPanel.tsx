@@ -15,7 +15,7 @@ import {
   normalizeNonNegativeDecimal4,
   sumMoneyValues,
 } from './api';
-import type { IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType, PartItemInput } from './api';
+import type { FundingSource, IncomeMode, Movement, MovementFilters, MovementInput, MovementStatus, MovementType, PartItemInput } from './api';
 
 type OnExpired = (message: string) => void;
 type MovementUser = { id: string; name: string; emailNormalized: string };
@@ -61,6 +61,7 @@ function initialInput(movement?: Movement): MovementInput {
     paymentMethodId: movement?.paymentMethod.id ?? '',
     supplierId: movement?.supplier?.id ?? null,
     relatedUserId: movement?.relatedUser?.id ?? null,
+    fundingSource: movement?.fundingSource ?? 'COMPANY',
     amount: movement?.amount ?? '',
     description: movement?.description ?? null,
     reference: movement?.reference ?? null,
@@ -112,6 +113,7 @@ function MovementEditor({
   const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
   const [supplierId, setSupplierId] = useState(defaults.supplierId ?? '');
   const [relatedUserId, setRelatedUserId] = useState(defaults.relatedUserId ?? '');
+  const [fundingSource, setFundingSource] = useState<FundingSource>(defaults.fundingSource);
   const [vehicleId, setVehicleId] = useState(defaults.vehicleId ?? '');
   const [amount, setAmount] = useState(defaults.amount);
   const [fuelTypeId, setFuelTypeId] = useState(defaults.fuel?.fuelTypeId ?? '');
@@ -278,6 +280,7 @@ function MovementEditor({
       paymentMethodId: String(form.get('paymentMethodId') ?? ''),
       supplierId: String(form.get('supplierId') ?? '').trim() || null,
       relatedUserId: String(form.get('relatedUserId') ?? '').trim() || null,
+      fundingSource,
       amount: finalAmount,
       description: String(form.get('description') ?? '').trim() || null,
       reference: String(form.get('reference') ?? '').trim() || null,
@@ -454,9 +457,20 @@ function MovementEditor({
             {options.suppliers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </label>
-        <label>Usuario relacionado (opcional)
-          <select name="relatedUserId" value={relatedUserId} onChange={(event) => setRelatedUserId(event.target.value)}>
-            <option value="">Sin usuario relacionado</option>
+        <label>Origen de fondos
+          <select name="fundingSource" value={fundingSource} onChange={(event) => setFundingSource(event.target.value as FundingSource)}>
+            <option value="COMPANY">{movementLabels.COMPANY}</option>
+            <option value="USER_LOAN">{movementLabels.USER_LOAN}</option>
+          </select>
+        </label>
+        <label>Usuario relacionado {fundingSource === 'USER_LOAN' ? '(requerido para préstamo)' : '(opcional)'}
+          <select
+            name="relatedUserId"
+            value={relatedUserId}
+            required={fundingSource === 'USER_LOAN'}
+            onChange={(event) => setRelatedUserId(event.target.value)}
+          >
+            <option value="">{fundingSource === 'USER_LOAN' ? 'Selecciona quién realizó el préstamo' : 'Sin usuario relacionado'}</option>
             {initial?.relatedUser && !options.users.some((u) => u.id === initial.relatedUser!.id) && (
               <option value={initial.relatedUser.id}>{initial.relatedUser.name} ({initial.relatedUser.emailNormalized})</option>
             )}
@@ -825,6 +839,7 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
             <div><dt>Método de pago</dt><dd>{selected.paymentMethod.name}</dd></div>
             <div><dt>Vehículo</dt><dd>{selected.vehicle ? `${selected.vehicle.code} · ${selected.vehicle.plate}` : 'General'}</dd></div>
             <div><dt>Proveedor</dt><dd>{selected.supplier?.name ?? 'Sin proveedor'}</dd></div>
+            <div><dt>Origen de fondos</dt><dd>{movementLabels[selected.fundingSource ?? 'COMPANY']}</dd></div>
             <div><dt>Usuario relacionado</dt><dd>{selected.relatedUser ? `${selected.relatedUser.name} (${selected.relatedUser.emailNormalized})` : 'Sin usuario'}</dd></div>
             <div><dt>Referencia</dt><dd>{selected.reference ?? 'Sin referencia'}</dd></div>
             <div className="finance-span-two"><dt>Descripción</dt><dd>{selected.description ?? 'Sin descripción'}</dd></div>

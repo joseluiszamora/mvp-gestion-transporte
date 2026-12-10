@@ -3,6 +3,7 @@ import { authenticatedRequest } from '../auth/api';
 export type MovementType = 'INCOME' | 'EXPENSE';
 export type IncomeMode = 'SERVICE' | 'DAILY';
 export type MovementStatus = 'ACTIVE' | 'VOIDED';
+export type FundingSource = 'COMPANY' | 'USER_LOAN';
 
 export type MovementAttachment = { id: string; mime: string; size: number; createdAt: string };
 export type FuelDetail = {
@@ -52,6 +53,7 @@ export type Movement = {
   paymentMethod: { id: string; name: string };
   supplier: { id: string; name: string } | null;
   relatedUser: { id: string; name: string; emailNormalized: string } | null;
+  fundingSource: FundingSource;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -89,6 +91,7 @@ export type MovementInput = {
   paymentMethodId: string;
   supplierId: string | null;
   relatedUserId: string | null;
+  fundingSource: FundingSource;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -190,4 +193,6 @@ export const movementLabels = {
   DAILY: 'Jornada',
   ACTIVE: 'Activo',
   VOIDED: 'Anulado',
+  COMPANY: 'Dinero de la empresa',
+  USER_LOAN: 'Préstamo de usuario',
 } as const;
