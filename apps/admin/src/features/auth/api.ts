@@ -1,6 +1,13 @@
-export type Account = { id: string; emailNormalized: string; name: string };
+export type RoleOption = { id: string; code: string; name: string };
+export type Account = {
+  id: string;
+  emailNormalized: string;
+  name: string;
+  active?: boolean;
+  roles?: RoleOption[];
+};
 export type Profile = {
-  user: Account;
+  user: { id: string; emailNormalized: string; name: string };
   company: { id: string; name: string };
   roles: string[];
   permissions: string[];
@@ -8,6 +15,7 @@ export type Profile = {
 
 type Session = { accessToken: string; accessExpiresAt: string };
 type AccountPage = { data: Account[]; nextCursor: string | null };
+type RolePage = { data: RoleOption[]; nextCursor: string | null };
 type RequestOptions = {
   body?: unknown;
   method?: 'POST' | 'PATCH' | 'DELETE';
@@ -94,9 +102,16 @@ export const authApi = {
     session = undefined;
   }),
   clearAccess: () => { session = undefined; },
-  accounts: (cursor?: string) => authenticatedRequest<AccountPage>(
-    `/users?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-  ),
+  accounts: (cursor?: string, includeInactive = false) => {
+    const params = new URLSearchParams({ limit: '25', includeInactive: String(includeInactive) });
+    if (cursor) params.set('cursor', cursor);
+    return authenticatedRequest<AccountPage>(`/users?${params}`);
+  },
+  roles: () => authenticatedRequest<RolePage>('/roles?limit=50'),
+  createUser: (body: { name: string; email: string; password: string; roleIds: string[] }) =>
+    authenticatedRequest<Account>('/users', { method: 'POST', body }),
+  updateUser: (id: string, body: { name?: string; active?: boolean; roleIds?: string[] }) =>
+    authenticatedRequest<Account>(`/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   changePassword: (id: string, password: string) => authenticatedRequest<void>(
     `/users/${encodeURIComponent(id)}/password`,
     { method: 'PATCH', body: { password } },

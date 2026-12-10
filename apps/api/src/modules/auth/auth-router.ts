@@ -241,12 +241,57 @@ export function createRolesRouter(service: AuthService, origins: ReadonlySet<str
   return router;
 }
 
+const userListQuery = z.strictObject({
+  limit: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.number().int().min(1).max(100)).optional(),
+  cursor: z.uuid().optional(),
+  includeInactive: z.enum(['true', 'false']).optional(),
+});
+
+const createUserBody = z.strictObject({
+  name: z.string().trim().min(1).max(150),
+  email,
+  password: newPassword,
+  roleIds: z.array(z.uuid()).min(1).max(20),
+});
+
+const updateUserBody = z.strictObject({
+  name: z.string().trim().min(1).max(150).optional(),
+  active: z.boolean().optional(),
+  roleIds: z.array(z.uuid()).min(1).max(20).optional(),
+}).refine((value) => Object.keys(value).length > 0);
+
 export function createUsersRouter(service: AuthService, origins: ReadonlySet<string>) {
   const router = createManagementRouter(origins);
   router.use(requireActor(service), requirePermission(service, resetPasswordPermission));
   router.get('/', async (request, response) => {
-    const { limit = 50, cursor } = pagination.parse(request.query);
-    sendPage(response, await service.listUsers(response.locals.actor, limit, cursor), limit);
+    const { limit = 50, cursor, includeInactive } = userListQuery.parse(request.query);
+    sendPage(response, await service.listUsers(response.locals.actor, limit, cursor, includeInactive === 'true'), limit);
+  });
+  router.post('/', throttle(20, 60_000), json({ limit: '16kb' }), async (request, response) => {
+    guardWeb(request, origins);
+    const input = createUserBody.parse(request.body);
+    const result = await service.createUser(response.locals.actor, input, response.locals.requestId);
+    switch (result.status) {
+      case 'forbidden': throw new AuthError(403, 'FORBIDDEN', 'Tu rol no tiene este permiso.');
+      case 'invalid_roles': throw new AuthError(400, 'INVALID_ROLES', 'Uno o más roles no son válidos para la empresa.');
+      case 'already_member': throw new AuthError(409, 'EMAIL_ALREADY_IN_COMPANY', 'Este correo ya pertenece a un usuario de la empresa.');
+      case 'email_taken': throw new AuthError(409, 'EMAIL_TAKEN', 'Este correo ya está registrado en otra cuenta.');
+      case 'created': response.status(201).json(result.user);
+    }
+  });
+  router.patch('/:id', throttle(30, 60_000), json({ limit: '16kb' }), async (request, response) => {
+    guardWeb(request, origins);
+    const id = z.uuid().parse(request.params.id);
+    const input = updateUserBody.parse(request.body);
+    const result = await service.updateUser(response.locals.actor, id, input, response.locals.requestId);
+    switch (result.status) {
+      case 'forbidden': throw new AuthError(403, 'FORBIDDEN', 'Tu rol no tiene este permiso.');
+      case 'not_found': throw new AuthError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
+      case 'invalid_roles': throw new AuthError(400, 'INVALID_ROLES', 'Uno o más roles no son válidos para la empresa.');
+      case 'cannot_deactivate_self': throw new AuthError(409, 'CANNOT_DEACTIVATE_SELF', 'No puedes desactivar tu propia cuenta.');
+      case 'shared_account': throw new AuthError(409, 'SHARED_ACCOUNT', 'La cuenta pertenece a más de una empresa.');
+      case 'updated': response.json(result.user);
+    }
   });
   router.patch('/:id/password', throttle(10, 60_000), json({ limit: '16kb' }), async (request, response) => {
     guardWeb(request, origins);

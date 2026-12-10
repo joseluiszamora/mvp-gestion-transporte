@@ -185,19 +185,166 @@ export function createAuthService(db: PrismaClient, clock = () => new Date()) {
       return hasTenantPermission(db, actor, permission);
     },
 
-    async listUsers(actor: Actor, limit: number, cursor?: string) {
+    async listUsers(actor: Actor, limit: number, cursor?: string, includeInactive = false) {
       const memberships = await db.companyUser.findMany({
         where: {
           companyId: actor.companyId,
-          active: true,
+          ...(includeInactive ? {} : { active: true, user: { active: true } }),
           userId: cursor ? { gt: cursor } : undefined,
-          user: { active: true },
         },
         orderBy: { userId: 'asc' },
         take: limit + 1,
-        select: { user: { select: { id: true, emailNormalized: true, name: true } } },
+        select: {
+          active: true,
+          user: { select: { id: true, emailNormalized: true, name: true, active: true } },
+          roles: {
+            orderBy: { role: { name: 'asc' } },
+            select: { role: { select: { id: true, code: true, name: true } } },
+          },
+        },
       });
-      return memberships.map(({ user }) => user);
+      return memberships.map(({ active, user, roles }) => ({
+        id: user.id,
+        emailNormalized: user.emailNormalized,
+        name: user.name,
+        active: active && user.active,
+        roles: roles.map(({ role }) => role),
+      }));
+    },
+
+    async createUser(
+      actor: Actor,
+      input: { name: string; email: string; password: string; roleIds: string[] },
+      requestId: string,
+    ) {
+      const passwordHash = await hashPassword(input.password);
+      return db.$transaction(async (tx) => {
+        if (!await hasTenantPermission(tx, actor, resetPasswordPermission)) {
+          return { status: 'forbidden' as const };
+        }
+        const uniqueRoleIds = [...new Set(input.roleIds)];
+        const validRoles = await tx.role.findMany({
+          where: { companyId: actor.companyId, id: { in: uniqueRoleIds } },
+          select: { id: true, code: true, name: true },
+        });
+        if (validRoles.length !== uniqueRoleIds.length) {
+          return { status: 'invalid_roles' as const };
+        }
+        const existing = await tx.user.findUnique({
+          where: { emailNormalized: input.email },
+          select: { id: true, memberships: { where: { companyId: actor.companyId }, select: { id: true } } },
+        });
+        if (existing) {
+          return {
+            status: existing.memberships.length > 0 ? ('already_member' as const) : ('email_taken' as const),
+          };
+        }
+        const user = await tx.user.create({
+          data: { emailNormalized: input.email, name: input.name, passwordHash, active: true },
+          select: { id: true, emailNormalized: true, name: true, active: true },
+        });
+        await tx.companyUser.create({
+          data: { companyId: actor.companyId, userId: user.id, active: true },
+        });
+        await tx.userRole.createMany({
+          data: uniqueRoleIds.map((roleId) => ({ companyId: actor.companyId, userId: user.id, roleId })),
+        });
+        await auditAuth(tx, actor, 'USER_CREATED', 'user', user.id, requestId);
+        return {
+          status: 'created' as const,
+          user: {
+            id: user.id,
+            emailNormalized: user.emailNormalized,
+            name: user.name,
+            active: true,
+            roles: validRoles.sort((a, b) => a.name.localeCompare(b.name)),
+          },
+        };
+      });
+    },
+
+    async updateUser(
+      actor: Actor,
+      userId: string,
+      input: { name?: string; active?: boolean; roleIds?: string[] },
+      requestId: string,
+    ) {
+      return db.$transaction(async (tx) => {
+        for (const id of [...new Set([actor.userId, userId])].sort()) {
+          await lockUser(tx, id);
+        }
+        if (!await hasTenantPermission(tx, actor, resetPasswordPermission)) {
+          return { status: 'forbidden' as const };
+        }
+        const membership = await tx.companyUser.findUnique({
+          where: { companyId_userId: { companyId: actor.companyId, userId } },
+          select: { active: true, user: { select: { id: true, emailNormalized: true, name: true, active: true } } },
+        });
+        if (!membership) return { status: 'not_found' as const };
+        if (userId === actor.userId && input.active === false) {
+          return { status: 'cannot_deactivate_self' as const };
+        }
+
+        if (input.roleIds) {
+          const uniqueRoleIds = [...new Set(input.roleIds)];
+          const validRoles = await tx.role.findMany({
+            where: { companyId: actor.companyId, id: { in: uniqueRoleIds } },
+            select: { id: true },
+          });
+          if (validRoles.length !== uniqueRoleIds.length) {
+            return { status: 'invalid_roles' as const };
+          }
+          await tx.userRole.deleteMany({ where: { companyId: actor.companyId, userId } });
+          await tx.userRole.createMany({
+            data: uniqueRoleIds.map((roleId) => ({ companyId: actor.companyId, userId, roleId })),
+          });
+        }
+
+        if (input.name !== undefined) {
+          const otherMembership = await tx.companyUser.findFirst({
+            where: { userId, companyId: { not: actor.companyId } },
+            select: { id: true },
+          });
+          if (otherMembership) return { status: 'shared_account' as const };
+          await tx.user.update({ where: { id: userId }, data: { name: input.name } });
+        }
+
+        if (input.active !== undefined) {
+          await tx.companyUser.update({
+            where: { companyId_userId: { companyId: actor.companyId, userId } },
+            data: { active: input.active },
+          });
+          if (!input.active) {
+            await tx.session.updateMany({
+              where: { companyId: actor.companyId, userId, revokedAt: null },
+              data: { revokedAt: clock() },
+            });
+          }
+        }
+
+        const updated = await tx.companyUser.findUniqueOrThrow({
+          where: { companyId_userId: { companyId: actor.companyId, userId } },
+          select: {
+            active: true,
+            user: { select: { id: true, emailNormalized: true, name: true, active: true } },
+            roles: {
+              orderBy: { role: { name: 'asc' } },
+              select: { role: { select: { id: true, code: true, name: true } } },
+            },
+          },
+        });
+        await auditAuth(tx, actor, input.active === false ? 'USER_DEACTIVATED' : 'USER_UPDATED', 'user', userId, requestId);
+        return {
+          status: 'updated' as const,
+          user: {
+            id: updated.user.id,
+            emailNormalized: updated.user.emailNormalized,
+            name: updated.user.name,
+            active: updated.active && updated.user.active,
+            roles: updated.roles.map(({ role }) => role),
+          },
+        };
+      });
     },
 
     async changeUserPassword(actor: Actor, userId: string, password: string, requestId: string) {
