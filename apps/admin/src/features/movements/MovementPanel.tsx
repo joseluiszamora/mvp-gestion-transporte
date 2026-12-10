@@ -187,6 +187,7 @@ function initialInput(movement?: Movement): MovementInput {
 
 function MovementEditor({
   initial,
+  fixedType,
   options,
   vehicles,
   canManage,
@@ -194,6 +195,7 @@ function MovementEditor({
   onCancel,
 }: {
   initial?: Movement;
+  fixedType?: MovementType;
   options: MovementOptions;
   vehicles: Vehicle[];
   canManage: boolean;
@@ -201,7 +203,7 @@ function MovementEditor({
   onCancel: () => void;
 }) {
   const defaults = initialInput(initial);
-  const [type, setType] = useState<MovementType>(defaults.type);
+  const [type, setType] = useState<MovementType>(initial?.type ?? fixedType ?? defaults.type);
   const [incomeMode, setIncomeMode] = useState<IncomeMode>(defaults.incomeMode ?? 'SERVICE');
   const [categoryId, setCategoryId] = useState(defaults.categoryId);
   const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
@@ -396,15 +398,17 @@ function MovementEditor({
 
   return (
     <form className="finance-editor" aria-busy={busy} onSubmit={(event) => void submit(event)}>
-      <h3>{initial ? 'Corregir movimiento' : 'Nuevo movimiento'}</h3>
+      <h3>{initial ? (type === 'INCOME' ? 'Corregir ingreso' : 'Corregir egreso') : (type === 'INCOME' ? 'Nuevo ingreso' : 'Nuevo egreso')}</h3>
       {error && <p className="finance-alert" role="alert">{error}</p>}
       <div className="finance-form-grid">
-        <label>Tipo
-          <select name="type" value={type} onChange={(event) => setType(event.target.value as MovementType)}>
-            <option value="INCOME">Ingreso</option>
-            <option value="EXPENSE">Egreso</option>
-          </select>
-        </label>
+        {!fixedType && (
+          <label>Tipo
+            <select name="type" value={type} onChange={(event) => setType(event.target.value as MovementType)}>
+              <option value="INCOME">Ingreso</option>
+              <option value="EXPENSE">Egreso</option>
+            </select>
+          </label>
+        )}
         {type === 'INCOME' && (
           <label>Modalidad
             <select name="incomeMode" value={incomeMode} onChange={(event) => setIncomeMode(event.target.value as IncomeMode)}>
@@ -545,18 +549,22 @@ function MovementEditor({
             ))}
           </div>
         )}
-        <label>Proveedor (opcional)
-          <select name="supplierId" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
-            <option value="">Sin proveedor</option>
-            {options.suppliers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-          </select>
-        </label>
-        <label>Origen de fondos
-          <select name="fundingSource" value={fundingSource} onChange={(event) => setFundingSource(event.target.value as FundingSource)}>
-            <option value="COMPANY">{movementLabels.COMPANY}</option>
-            <option value="USER_LOAN">{movementLabels.USER_LOAN}</option>
-          </select>
-        </label>
+        {type === 'EXPENSE' && (
+          <>
+            <label>Proveedor (opcional)
+              <select name="supplierId" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+                <option value="">Sin proveedor</option>
+                {options.suppliers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+            <label>Origen de fondos
+              <select name="fundingSource" value={fundingSource} onChange={(event) => setFundingSource(event.target.value as FundingSource)}>
+                <option value="COMPANY">{movementLabels.COMPANY}</option>
+                <option value="USER_LOAN">{movementLabels.USER_LOAN}</option>
+              </select>
+            </label>
+          </>
+        )}
         <label>Usuario relacionado {fundingSource === 'USER_LOAN' ? '(requerido para préstamo)' : '(opcional)'}
           <select
             name="relatedUserId"
@@ -586,7 +594,7 @@ function MovementEditor({
       {!categories.length && <p className="finance-hint">No hay categorías generales activas para este tipo.</p>}
       <div className="finance-actions">
         <button className="finance-primary" disabled={busy || !categories.length || !options.paymentMethods.length}>
-          {busy ? 'Guardando…' : initial ? 'Guardar corrección' : 'Registrar movimiento'}
+          {busy ? 'Guardando…' : initial ? 'Guardar corrección' : (type === 'INCOME' ? 'Registrar ingreso' : 'Registrar egreso')}
         </button>
         <button className="finance-secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar</button>
       </div>
@@ -650,11 +658,11 @@ function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
   return { options, vehicles, vehicleCursor, loadMoreVehicles, busy, error };
 }
 
-export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpired: OnExpired }) {
+export function MovementPanel({ profile, onExpired, fixedType }: { profile: Profile; onExpired: OnExpired; fixedType?: MovementType }) {
   const canRead = profile.permissions.includes('movements.read_all') || profile.permissions.includes('movements.read_own');
   const canCreate = profile.permissions.includes('movements.create');
   const canManage = profile.permissions.includes('movements.manage');
-  const [filters, setFilters] = useState<MovementFilters>({ status: 'ACTIVE' });
+  const [filters, setFilters] = useState<MovementFilters>({ status: 'ACTIVE', ...(fixedType ? { type: fixedType } : {}) });
   const [rows, setRows] = useState<Movement[]>();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -815,7 +823,7 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
     setVoidReason('');
     setPendingAttachment(undefined);
     setFilters({
-      type: type || undefined,
+      type: fixedType ?? (type || undefined),
       status: status || undefined,
       from: String(form.get('from') ?? '') || undefined,
       to: String(form.get('to') ?? '') || undefined,
@@ -829,16 +837,41 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
     canManage || (canCreate && selected.createdBy === profile.user.id)
   ));
   const canView = canRead || canCreate || canManage;
+  const activeRows = useMemo(() => (rows ?? []).filter((r) => r.status === 'ACTIVE'), [rows]);
+  const totalAmount = useMemo(() => sumMoneyValues(activeRows.map((r) => r.amount)) ?? '0.00', [activeRows]);
+  const serviceCount = useMemo(() => activeRows.filter((r) => r.incomeMode === 'SERVICE').length, [activeRows]);
+  const dailyCount = useMemo(() => activeRows.filter((r) => r.incomeMode === 'DAILY').length, [activeRows]);
+  const companyExpenseTotal = useMemo(
+    () => sumMoneyValues(activeRows.filter((r) => r.fundingSource !== 'USER_LOAN').map((r) => r.amount)) ?? '0.00',
+    [activeRows],
+  );
+  const loanExpenseTotal = useMemo(
+    () => sumMoneyValues(activeRows.filter((r) => r.fundingSource === 'USER_LOAN').map((r) => r.amount)) ?? '0.00',
+    [activeRows],
+  );
+  const filterCategories = useMemo(
+    () => (fixedType ? options.categories.filter((c) => c.type === fixedType) : options.categories),
+    [fixedType, options.categories],
+  );
 
   if (!canView) return null;
+
+  const isIncomeView = fixedType === 'INCOME';
+  const isExpenseView = fixedType === 'EXPENSE';
+  const title = isIncomeView ? 'Ingresos' : isExpenseView ? 'Egresos' : 'Ingresos y egresos';
+  const subtitle = isIncomeView
+    ? 'Control de ingresos por servicio y jornada de la flota (BOB).'
+    : isExpenseView
+      ? 'Control de gastos operativos, combustible, repuestos y préstamos de usuarios (BOB).'
+      : 'Los importes se registran con hasta dos decimales y se validan en el servidor.';
 
   return (
     <section className="finance-panel" aria-labelledby="finance-title">
       <div className="finance-heading">
         <div>
           <p className="finance-eyebrow">Gestión financiera · BOB</p>
-          <h2 id="finance-title">Ingresos y egresos</h2>
-          <p className="finance-hint">Los importes se registran con hasta dos decimales y se validan en el servidor.</p>
+          <h2 id="finance-title">{title}</h2>
+          <p className="finance-hint">{subtitle}</p>
         </div>
         {canCreate && <button className="finance-primary" onClick={() => {
           setSelected(undefined);
@@ -848,22 +881,61 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
           setError('');
           setEditor('create');
         }}>
-          Nuevo movimiento
+          {isIncomeView ? '+ Nuevo ingreso' : isExpenseView ? '+ Nuevo egreso' : 'Nuevo movimiento'}
         </button>}
       </div>
+
+      {rows && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs font-medium text-muted-foreground">{isIncomeView ? 'Ingresos activos' : isExpenseView ? 'Egresos activos' : 'Registros activos'}</p>
+            <p className="mt-1 text-2xl font-bold">{activeRows.length}</p>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs font-medium text-muted-foreground">{isIncomeView ? 'Total ingresado' : isExpenseView ? 'Total gastado' : 'Total listado'}</p>
+            <p className={`mt-1 font-mono text-2xl font-bold ${isIncomeView ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>Bs {totalAmount}</p>
+          </div>
+          {isIncomeView ? (
+            <>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-medium text-muted-foreground">Por servicio</p>
+                <p className="mt-1 text-2xl font-bold">{serviceCount}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-medium text-muted-foreground">Por jornada</p>
+                <p className="mt-1 text-2xl font-bold">{dailyCount}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-medium text-muted-foreground">Dinero de la empresa</p>
+                <p className="mt-1 font-mono text-2xl font-bold">Bs {companyExpenseTotal}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-medium text-muted-foreground">Préstamos de usuarios</p>
+                <p className="mt-1 font-mono text-2xl font-bold text-amber-600 dark:text-amber-400">Bs {loanExpenseTotal}</p>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {error && <p className="finance-alert" role="alert">{error}</p>}
       {message && <p className="finance-success" role="status">{message}</p>}
       {optionsError && <p className="finance-alert" role="alert">No se pudieron cargar categorías, métodos de pago o vehículos: {optionsError}</p>}
-      {editor === 'create' && <MovementEditor options={options} vehicles={vehicles} canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
+      {editor === 'create' && <MovementEditor fixedType={fixedType} options={options} vehicles={vehicles} canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
 
       {canRead && (
         <>
           <form className="finance-filters" onSubmit={applyFilters}>
-            <label>Tipo
-              <select name="type" defaultValue={filters.type ?? ''}>
-                <option value="">Todos</option><option value="INCOME">Ingreso</option><option value="EXPENSE">Egreso</option>
-              </select>
-            </label>
+            {!fixedType && (
+              <label>Tipo
+                <select name="type" defaultValue={filters.type ?? ''}>
+                  <option value="">Todos</option><option value="INCOME">Ingreso</option><option value="EXPENSE">Egreso</option>
+                </select>
+              </label>
+            )}
             <label>Estado
               <select name="status" defaultValue={filters.status ?? 'ACTIVE'}>
                 <option value="ACTIVE">Activos</option><option value="VOIDED">Anulados</option>
@@ -880,7 +952,7 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
             <label>Categoría
               <select name="categoryId" defaultValue={filters.categoryId ?? ''}>
                 <option value="">Todas</option>
-                {options.categories.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                {filterCategories.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
               </select>
             </label>
             <label>Método de pago
@@ -894,19 +966,35 @@ export function MovementPanel({ profile, onExpired }: { profile: Profile; onExpi
               Cargar más vehículos
             </button>}
           </form>
-          {!rows && busy && <p role="status">Cargando movimientos…</p>}
+          {!rows && busy && <p role="status">Cargando {isIncomeView ? 'ingresos' : isExpenseView ? 'egresos' : 'movimientos'}…</p>}
           {!rows && error && <button className="finance-text-button" onClick={() => void load()}>Reintentar</button>}
-          {rows?.length === 0 && <p className="finance-empty">No hay movimientos para estos filtros.</p>}
+          {rows?.length === 0 && <p className="finance-empty">No hay {isIncomeView ? 'ingresos' : isExpenseView ? 'egresos' : 'movimientos'} para estos filtros.</p>}
           {rows && rows.length > 0 && (
             <div className="finance-table-scroll">
               <table className="finance-table">
-                <thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Categoría</th><th scope="col">Vehículo</th><th scope="col">Referencia</th><th scope="col">Estado</th><th scope="col" className="finance-number">Importe</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    {isIncomeView && <th scope="col">Modalidad</th>}
+                    {!fixedType && <th scope="col">Tipo</th>}
+                    <th scope="col">Categoría</th>
+                    <th scope="col">Vehículo</th>
+                    {isExpenseView && <th scope="col">Proveedor / Usuario</th>}
+                    {isExpenseView && <th scope="col">Origen</th>}
+                    <th scope="col">Referencia</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" className="finance-number">Importe</th>
+                  </tr>
+                </thead>
                 <tbody>{rows.map((row) => (
                   <tr key={row.id}>
                     <td><button className="finance-row-link" onClick={() => void openDetail(row.id)}>{row.operationDate}</button></td>
-                    <td>{movementLabels[row.type]}{row.incomeMode ? ` · ${movementLabels[row.incomeMode]}` : ''}</td>
+                    {isIncomeView && <td>{row.incomeMode ? movementLabels[row.incomeMode] : '—'}</td>}
+                    {!fixedType && <td>{movementLabels[row.type]}{row.incomeMode ? ` · ${movementLabels[row.incomeMode]}` : ''}</td>}
                     <td>{row.category.name}</td>
                     <td>{row.vehicle ? `${row.vehicle.code} · ${row.vehicle.plate}` : 'General'}</td>
+                    {isExpenseView && <td>{[row.supplier?.name, row.relatedUser?.name].filter(Boolean).join(' · ') || '—'}</td>}
+                    {isExpenseView && <td>{row.fundingSource === 'USER_LOAN' ? 'Préstamo' : 'Empresa'}</td>}
                     <td>{row.reference ?? '—'}</td>
                     <td><span className={`finance-status finance-status-${row.status.toLowerCase()}`}>{movementLabels[row.status]}</span></td>
                     <td className="finance-number">{row.amount}</td>

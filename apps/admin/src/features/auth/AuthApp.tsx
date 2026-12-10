@@ -8,11 +8,12 @@ import {
   Menu,
   Moon,
   PanelLeft,
-  Receipt,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
+  TrendingDown,
+  TrendingUp,
   Truck,
   X,
 } from 'lucide-react';
@@ -36,7 +37,7 @@ import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
-type SectionId = 'dashboard' | 'movements' | 'vehicles' | 'imports' | 'catalogs' | 'audit' | 'users';
+type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'imports' | 'catalogs' | 'audit' | 'users';
 type NavGroup = 'Principal' | 'Operación' | 'Administración';
 
 type NavItem = {
@@ -102,7 +103,8 @@ export function AuthApp() {
       list.push({ id: 'dashboard', label: 'Dashboard', group: 'Principal', icon: LayoutDashboard });
     }
     if (profile.permissions.some((p) => p.startsWith('movements.'))) {
-      list.push({ id: 'movements', label: 'Movimientos', group: 'Operación', icon: Receipt });
+      list.push({ id: 'incomes', label: 'Ingresos', group: 'Operación', icon: TrendingUp });
+      list.push({ id: 'expenses', label: 'Egresos', group: 'Operación', icon: TrendingDown });
     }
     if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
       list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
@@ -364,8 +366,13 @@ export function AuthApp() {
           {currentSection === 'dashboard' && (
             <DashboardPanel canExport={profile.permissions.includes('movements.read_all')} onExpired={endSession} />
           )}
-          {currentSection === 'movements' && (
-            <MovementPanel profile={profile} onExpired={endSession} />
+          {(currentSection === 'incomes' || currentSection === 'expenses') && (
+            <MovementPanel
+              key={currentSection}
+              fixedType={currentSection === 'incomes' ? 'INCOME' : 'EXPENSE'}
+              profile={profile}
+              onExpired={endSession}
+            />
           )}
           {currentSection === 'vehicles' && (
             <VehiclePanel
