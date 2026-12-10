@@ -14,6 +14,8 @@ import { createMovementAttachmentRouter } from './modules/movements/movement-att
 import type { MovementAttachments } from './modules/movements/movement-attachments.js';
 import type { MovementService } from './modules/movements/movement-service.js';
 import { createFuelRouter } from './modules/fuel/fuel-router.js';
+import { createImportRouter } from './modules/imports/import-router.js';
+import type { ImportService } from './modules/imports/import-service.js';
 
 export type AuthOptions = {
   service: AuthService;
@@ -24,6 +26,7 @@ export type AuthOptions = {
   sync?: SyncService;
   movements?: MovementService;
   movementAttachments?: MovementAttachments;
+  imports?: ImportService;
 };
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
@@ -68,6 +71,9 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     if (auth.catalogs) {
       app.use('/api/v1/catalogs', createCatalogRouter(auth.service, auth.catalogs, auth.origins));
       app.use('/api/v1/settings', createCompanySettingsRouter(auth.service, auth.catalogs, auth.origins));
+    }
+    if (auth.imports) {
+      app.use('/api/v1/imports', createImportRouter(auth.service, auth.imports, auth.origins));
     }
   }
 

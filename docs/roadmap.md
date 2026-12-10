@@ -29,7 +29,7 @@ El orden del backlog sigue las dependencias de cada tarea. Los cambios de esquem
 | TASK-011 | Finanzas móvil offline | 007,008,009,010 | Validada en desarrollo |
 | TASK-012 | Combustible | 009,010,011 | Validada en desarrollo |
 | TASK-013 | Repuestos | 009,010,011 | Validada en desarrollo |
-| TASK-014 | Importación Excel | 009,012,013 | Pendiente |
+| TASK-014 | Importación Excel | 009,012,013 | Validada en desarrollo |
 | TASK-015 | Dashboard y reportes | 010,012,013,014 | Pendiente |
 | TASK-016 | Auditoría y hardening | 015 | Pendiente |
 | TASK-017 | Preparación producción | 016 | Pendiente |
@@ -46,6 +46,8 @@ TASK-011 quedó validada en desarrollo tras corregir la validación de respuesta
 
 TASK-012 quedó validada en desarrollo con detalle 1:1 en `fuel_records`, enlace transaccional `vehicle_odometer_logs.source_movement_id`, cálculo exacto *half-up* (`Decimal`/`BigInt`), `GET /api/v1/fuel-records` sin atribución dual ni división por cero, formularios web y móvil offline, 12 migraciones aplicadas en PostgreSQL 17 local y en Neon (con respaldo y restauración aislada en PostgreSQL 18 verificados), 7 suites de integración (9/9) y Flutter 3.47.6 (`analyze`, 18/18 tests y APK debug).
 
-TASK-013 quedó validada en desarrollo con migración aditiva `20261209213000_financial_movement_items`, compras multiítem de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales y total exactos *half-up* (`Decimal`/`BigInt`), idempotencia de reintentos, corrección versionada auditada, anulación histórica y formularios web y móvil offline. Verificada con 13 migraciones en PostgreSQL 17 local, 8 suites de integración (10/10, incluida `test:parts` en CI), `npm run lint`/`typecheck`/`test`/`build` y Flutter 3.47.6 (`analyze` 0 avisos, 19/19 pruebas).
+TASK-013 quedó validada en desarrollo con migración aditiva `20261209213000_financial_movement_items`, compras multiítem de repuestos (`kind=PART`) en un único egreso con proveedor opcional, subtotales y total exactos *half-up* (`Decimal`/`BigInt`), idempotencia de reintentos, corrección versionada auditada, anulación histórica y formularios web y móvil offline. Verificada con 13 migraciones en PostgreSQL 17 local, 8 suites de integración (10/10, incluida `test:parts` en CI), `npm run lint`/`typecheck`/`test`/`build` y Flutter 3.47.6 (`analyze` 0 avisos, 19/19 pruebas); integrada en `main` y migrada a Neon (13/13).
+
+TASK-014 quedó validada en desarrollo con migración aditiva `20261209223000_excel_imports` (`import_batches`, `import_rows`, `external_id`, `imported_without_detail`, permiso `imports.manage`), endpoints `/api/v1/imports` (`template`, `preview`, `commit`, listado), panel web `ImportPanel` y suite `test:imports` en CI. Verificada con 14 migraciones en PostgreSQL 17 local, 9 suites de integración (11/11) y `npm run lint`/`typecheck`/`test`/`build`.
 
 Primer piloto: después de TASK-011 con entorno controlado y backups; operación real solo tras revisión de producción. Estimaciones previas de semanas son orientativas y no compromisos.

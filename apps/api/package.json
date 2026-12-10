@@ -34,7 +34,9 @@
     "pretest:fuel": "npm run db:generate",
     "test:fuel": "node --import tsx --test test/integration/fuel.test.mjs",
     "pretest:parts": "npm run db:generate",
-    "test:parts": "node --import tsx --test test/integration/parts.test.mjs"
+    "test:parts": "node --import tsx --test test/integration/parts.test.mjs",
+    "pretest:imports": "npm run db:generate",
+    "test:imports": "node --import tsx --test test/integration/imports.test.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
@@ -42,6 +44,7 @@
     "@prisma/client": "7.10.1",
     "@transporte/contracts": "0.1.0",
     "@vercel/blob": "2.9.0",
+    "exceljs": "^4.4.0",
     "express": "5.3.0",
     "express-rate-limit": "8.7.5",
     "zod": "4.6.7"

@@ -6,6 +6,7 @@ import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { PasswordAdmin } from './PasswordAdmin';
 import { MovementPanel } from '../movements/MovementPanel';
+import { ImportPanel } from '../imports/ImportPanel';
 
 export function AuthApp() {
   const [profile, setProfile] = useState<Profile>();
@@ -80,6 +81,9 @@ export function AuthApp() {
                   {profile.roles.length > 0 && <div><dt>Roles</dt><dd>{profile.roles.join(', ')}</dd></div>}
                 </dl>
                 <MovementPanel profile={profile} onExpired={endSession} />
+                {profile.permissions.includes('imports.manage') && (
+                  <ImportPanel onExpired={endSession} />
+                )}
                 <button className="auth-link mt-5" disabled={busy} onClick={() => void logout()}>
                   {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}
                 </button>
