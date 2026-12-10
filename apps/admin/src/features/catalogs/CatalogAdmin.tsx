@@ -71,6 +71,7 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
   fail: (failure: unknown) => void;
 }) {
   const [type, setType] = useState(entry?.type ?? 'INCOME');
+  const [kind, setKind] = useState<NonNullable<Entry['kind']>>(entry?.kind ?? 'GENERAL');
   const [options, setOptions] = useState<Entry[]>();
   const [busy, setBusy] = useState(false);
   const financial = catalog === 'financial-categories';
@@ -94,10 +95,8 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
     };
     if (financial) {
       data.parentId = blank(form.get('parentId')) || null;
-      if (!entry) {
-        data.type = type;
-        data.kind = type === 'INCOME' ? 'GENERAL' : form.get('kind') as Entry['kind'];
-      }
+      data.type = type;
+      data.kind = type === 'INCOME' ? 'GENERAL' : kind;
     }
     if (fuels) data.unitId = blank(form.get('unitId'));
     if (catalog === 'units') data.code = blank(form.get('code'));
@@ -149,28 +148,26 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
 
             {financial && (
               <>
-                {entry ? (
-                  <div className="space-y-1.5">
-                    <Label>Clasificación</Label>
-                    <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/30 px-3 text-sm">
-                      <Badge variant={type === 'INCOME' ? 'success' : 'secondary'}>{typeLabels[type]}</Badge>
-                      <span className="text-muted-foreground">{kindLabels[entry.kind ?? 'GENERAL']}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="cat-type">Tipo *</Label>
-                    <Select id="cat-type" value={type} onChange={(event) => setType(event.target.value as typeof type)}>
-                      <option value="INCOME">Ingreso</option>
-                      <option value="EXPENSE">Egreso</option>
-                    </Select>
-                  </div>
-                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="cat-type">Tipo *</Label>
+                  <Select
+                    id="cat-type"
+                    value={type}
+                    onChange={(event) => {
+                      const nextType = event.target.value as typeof type;
+                      setType(nextType);
+                      if (nextType === 'INCOME') setKind('GENERAL');
+                    }}
+                  >
+                    <option value="INCOME">Ingreso</option>
+                    <option value="EXPENSE">Egreso</option>
+                  </Select>
+                </div>
 
-                {!entry && type === 'EXPENSE' && (
+                {type === 'EXPENSE' && (
                   <div className="space-y-1.5">
                     <Label htmlFor="cat-kind">Clase *</Label>
-                    <Select id="cat-kind" name="kind">
+                    <Select id="cat-kind" name="kind" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
                       <option value="GENERAL">General</option>
                       <option value="FUEL">Combustible</option>
                       <option value="PART">Repuesto</option>

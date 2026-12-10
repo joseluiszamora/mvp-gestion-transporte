@@ -130,6 +130,14 @@ export function createCatalogService(db: PrismaClient) {
         const previous = await findCatalog(tx, catalog, actor.companyId, id);
         if (!previous) throw missing();
         const next = { ...previous, ...patch };
+        if (catalog === 'financial-categories' && (next.type !== previous.type || next.kind !== previous.kind)) {
+          if (await tx.financialMovement.count({ where: { companyId: actor.companyId, categoryId: id } })) {
+            throw dependency('No se puede cambiar el tipo o clase de una categoría que ya tiene movimientos registrados.');
+          }
+          if (next.type !== previous.type && await tx.financialCategory.count({ where: { companyId: actor.companyId, parentId: id } })) {
+            throw dependency('No se puede cambiar el tipo de una categoría que tiene subcategorías.');
+          }
+        }
         await validateCatalog(tx, catalog, actor.companyId, next);
         const updated = await updateCatalog(tx, catalog, actor.companyId, id, patch);
         await tx.auditLog.create({ data: {

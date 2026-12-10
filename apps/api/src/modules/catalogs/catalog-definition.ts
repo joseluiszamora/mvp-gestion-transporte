@@ -18,7 +18,7 @@ export const definitions = {
     table: 'financial_categories',
     fields: { type: 'type', kind: 'kind', parentId: 'parent_id' },
     create: z.strictObject({ ...financial, active: common.active.default(true), kind: financial.kind.default('GENERAL'), parentId: financial.parentId.default(null) }),
-    update: z.strictObject({ ...common, parentId: financial.parentId }).partial(),
+    update: z.strictObject(financial).partial(),
   },
   'payment-methods': {
     table: 'payment_methods',
