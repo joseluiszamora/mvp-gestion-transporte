@@ -9,6 +9,7 @@ type CatalogFields = Partial<{
   kind: 'GENERAL' | 'FUEL' | 'PART';
   parentId: string | null;
   unitId: string;
+  defaultPrice: string | null;
   contact: string | null;
 }>;
 export type CatalogRecord = CatalogFields & { id: string; name: string; active: boolean };
@@ -52,6 +53,7 @@ export async function findCatalog(db: QueryClient, catalog: CatalogName, company
 const casts: Readonly<Record<string, string>> = {
   parentId: 'uuid',
   unitId: 'uuid',
+  defaultPrice: 'numeric(14,4)',
   type: '"FinancialType"',
   kind: '"FinancialKind"',
 };

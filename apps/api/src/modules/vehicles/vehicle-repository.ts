@@ -30,7 +30,7 @@ export const vehicleView = {
   photo: { select: fileSummary },
   fuelTypes: {
     orderBy: { fuelTypeId: 'asc' },
-    select: { fuelType: { select: { id: true, name: true, active: true, unit: { select: { code: true } } } } },
+    select: { fuelType: { select: { id: true, name: true, active: true, defaultPrice: true, unit: { select: { code: true } } } } },
   },
   odometer: {
     where: { voidedAt: null },
@@ -55,7 +55,10 @@ export function vehicleJson(vehicle: VehicleView, staff: boolean) {
     status: vehicle.status,
     vehicleType: vehicle.vehicleType,
     photo: vehicle.photo,
-    fuelTypes: vehicle.fuelTypes.map(({ fuelType }) => fuelType),
+    fuelTypes: vehicle.fuelTypes.map(({ fuelType }) => ({
+      ...fuelType,
+      defaultPrice: fuelType.defaultPrice?.toString() ?? null,
+    })),
     latestOdometer: vehicle.odometer[0] ?? null,
   };
   if (!staff) return summary;

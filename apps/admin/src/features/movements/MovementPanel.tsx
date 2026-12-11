@@ -458,10 +458,23 @@ function MovementEditor({
         {isFuel && (
           <>
             <label>Combustible
-              <select name="fuelTypeId" value={fuelTypeId} onChange={(event) => setFuelTypeId(event.target.value)} required disabled={!vehicleFuelTypes.length}>
+              <select
+                name="fuelTypeId"
+                value={fuelTypeId}
+                onChange={(event) => {
+                  const nextId = event.target.value;
+                  setFuelTypeId(nextId);
+                  const chosen = vehicleFuelTypes.find((entry) => entry.id === nextId);
+                  if (chosen?.defaultPrice) setFuelUnitPrice(chosen.defaultPrice);
+                }}
+                required
+                disabled={!vehicleFuelTypes.length}
+              >
                 <option value="">{vehicleId ? 'Selecciona un combustible' : 'Primero selecciona un vehículo'}</option>
                 {vehicleFuelTypes.map((entry) => (
-                  <option key={entry.id} value={entry.id}>{entry.name} ({entry.unit.code})</option>
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name} ({entry.unit.code}){entry.defaultPrice ? ` · Bs ${entry.defaultPrice}` : ''}
+                  </option>
                 ))}
               </select>
               {vehicleId && !vehicleFuelTypes.length && (

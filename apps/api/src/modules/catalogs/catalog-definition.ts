@@ -6,6 +6,7 @@ const common = { name, active: z.boolean() };
 const uuid = z.uuid();
 const contact = z.string().trim().min(1).max(250).nullable();
 const code = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,15}$/);
+const price = z.string().trim().regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/).nullable();
 const financial = {
   ...common,
   type: z.enum(['INCOME', 'EXPENSE']),
@@ -34,9 +35,9 @@ export const definitions = {
   },
   'fuel-types': {
     table: 'fuel_types',
-    fields: { unitId: 'unit_id' },
-    create: z.strictObject({ ...common, unitId: uuid, active: common.active.default(true) }),
-    update: z.strictObject({ ...common, unitId: uuid }).partial(),
+    fields: { unitId: 'unit_id', defaultPrice: 'default_price' },
+    create: z.strictObject({ ...common, unitId: uuid, defaultPrice: price.default(null), active: common.active.default(true) }),
+    update: z.strictObject({ ...common, unitId: uuid, defaultPrice: price }).partial(),
   },
   'vehicle-types': {
     table: 'vehicle_types',

@@ -98,7 +98,10 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
       data.type = type;
       data.kind = type === 'INCOME' ? 'GENERAL' : kind;
     }
-    if (fuels) data.unitId = blank(form.get('unitId'));
+    if (fuels) {
+      data.unitId = blank(form.get('unitId'));
+      data.defaultPrice = blank(form.get('defaultPrice')) || null;
+    }
     if (catalog === 'units') data.code = blank(form.get('code'));
     if (catalog === 'suppliers') data.contact = blank(form.get('contact')) || null;
     setBusy(true);
@@ -189,16 +192,28 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
             )}
 
             {fuels && (
-              <div className="space-y-1.5">
-                <Label htmlFor="cat-unit">Unidad de medida *</Label>
-                <Select id="cat-unit" name="unitId" defaultValue={entry?.unitId ?? ''} required disabled={!options}>
-                  <option value="">Selecciona una unidad</option>
-                  {entry?.unitId && !units.some((item) => item.id === entry.unitId) && (
-                    <option value={entry.unitId}>Unidad actual</option>
-                  )}
-                  {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.code})</option>)}
-                </Select>
-              </div>
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cat-unit">Unidad de medida *</Label>
+                  <Select id="cat-unit" name="unitId" defaultValue={entry?.unitId ?? ''} required disabled={!options}>
+                    <option value="">Selecciona una unidad</option>
+                    {entry?.unitId && !units.some((item) => item.id === entry.unitId) && (
+                      <option value={entry.unitId}>Unidad actual</option>
+                    )}
+                    {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.code})</option>)}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cat-price">Precio por defecto (BOB)</Label>
+                  <Input
+                    id="cat-price"
+                    name="defaultPrice"
+                    inputMode="decimal"
+                    placeholder="Ej. 3.74"
+                    defaultValue={entry?.defaultPrice ?? ''}
+                  />
+                </div>
+              </>
             )}
           </div>
 
@@ -339,7 +354,8 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
                         </span>
                       )}
                       {row.contact && <span>{row.contact}</span>}
-                      {!row.code && !row.type && !row.contact && '—'}
+                      {row.defaultPrice != null && <Badge variant="outline" className="font-mono">Bs {row.defaultPrice}</Badge>}
+                      {!row.code && !row.type && !row.contact && row.defaultPrice == null && '—'}
                     </TableCell>
                     <TableCell>
                       <Badge variant={row.active ? 'success' : 'secondary'}>

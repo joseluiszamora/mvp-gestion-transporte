@@ -21,6 +21,7 @@ export type Entry = {
   kind?: 'GENERAL' | 'FUEL' | 'PART';
   parentId?: string | null;
   unitId?: string;
+  defaultPrice?: string | null;
   code?: string;
   contact?: string | null;
 };

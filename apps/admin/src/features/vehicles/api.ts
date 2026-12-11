@@ -26,7 +26,7 @@ export type Vehicle = {
   notes?: string | null;
   vehicleType: { id: string; name: string; active: boolean };
   photo: VehiclePhoto | null;
-  fuelTypes: { id: string; name: string; active: boolean; unit: { code: string } }[];
+  fuelTypes: { id: string; name: string; active: boolean; defaultPrice?: string | null; unit: { code: string } }[];
   latestOdometer: { km: number; occurredAt: string } | null;
 };
 

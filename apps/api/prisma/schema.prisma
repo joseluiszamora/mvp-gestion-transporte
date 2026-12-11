@@ -302,8 +302,9 @@ model FuelType {
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   company   Company       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  unitId    String        @map("unit_id") @db.Uuid
-  unit      UnitOfMeasure @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unitId       String        @map("unit_id") @db.Uuid
+  defaultPrice Decimal?      @map("default_price") @db.Decimal(14, 4)
+  unit         UnitOfMeasure @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   vehicles    VehicleFuelType[]
   fuelRecords FuelRecord[]
