@@ -72,6 +72,8 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
 }) {
   const [type, setType] = useState(entry?.type ?? 'INCOME');
   const [kind, setKind] = useState<NonNullable<Entry['kind']>>(entry?.kind ?? 'GENERAL');
+  const [unitId, setUnitId] = useState(entry?.unitId ?? '');
+  const [parentId, setParentId] = useState(entry?.parentId ?? '');
   const [options, setOptions] = useState<Entry[]>();
   const [busy, setBusy] = useState(false);
   const financial = catalog === 'financial-categories';
@@ -94,12 +96,12 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
       active: form.get('active') === 'on',
     };
     if (financial) {
-      data.parentId = blank(form.get('parentId')) || null;
+      data.parentId = parentId || null;
       data.type = type;
       data.kind = type === 'INCOME' ? 'GENERAL' : kind;
     }
     if (fuels) {
-      data.unitId = blank(form.get('unitId'));
+      data.unitId = unitId;
       data.defaultPrice = blank(form.get('defaultPrice')) || null;
     }
     if (catalog === 'units') data.code = blank(form.get('code'));
@@ -180,7 +182,13 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="cat-parent">Categoría superior</Label>
-                  <Select id="cat-parent" key={type} name="parentId" defaultValue={entry?.parentId ?? ''} disabled={!options}>
+                  <Select
+                    id="cat-parent"
+                    name="parentId"
+                    value={parentId}
+                    onChange={(event) => setParentId(event.target.value)}
+                    disabled={!options}
+                  >
                     <option value="">Sin categoría superior</option>
                     {entry?.parentId && !parents.some((item) => item.id === entry.parentId) && (
                       <option value={entry.parentId}>Categoría superior actual</option>
@@ -195,7 +203,14 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor="cat-unit">Unidad de medida *</Label>
-                  <Select id="cat-unit" name="unitId" defaultValue={entry?.unitId ?? ''} required disabled={!options}>
+                  <Select
+                    id="cat-unit"
+                    name="unitId"
+                    value={unitId}
+                    onChange={(event) => setUnitId(event.target.value)}
+                    required
+                    disabled={!options}
+                  >
                     <option value="">Selecciona una unidad</option>
                     {entry?.unitId && !units.some((item) => item.id === entry.unitId) && (
                       <option value={entry.unitId}>Unidad actual</option>
