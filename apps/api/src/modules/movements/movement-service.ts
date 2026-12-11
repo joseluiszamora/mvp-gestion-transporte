@@ -941,11 +941,11 @@ export function createMovementService(db: PrismaClient) {
         operationDate: filters.from || filters.to
           ? { gte: filters.from, lte: filters.to }
           : undefined,
-        id: filters.cursor ? { gt: filters.cursor } : undefined,
       };
       const rows = await db.financialMovement.findMany({
         where,
-        orderBy: { id: 'asc' },
+        orderBy: [{ operationDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        ...(filters.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
         take: filters.limit + 1,
         include: movementView,
       });
