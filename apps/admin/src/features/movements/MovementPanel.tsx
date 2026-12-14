@@ -465,7 +465,7 @@ function MovementEditor({
                   const nextId = event.target.value;
                   setFuelTypeId(nextId);
                   const chosen = vehicleFuelTypes.find((entry) => entry.id === nextId);
-                  if (chosen?.defaultPrice) setFuelUnitPrice(chosen.defaultPrice);
+                  setFuelUnitPrice(chosen?.defaultPrice ?? '');
                 }}
                 required
                 disabled={!vehicleFuelTypes.length}
@@ -480,15 +480,16 @@ function MovementEditor({
               {vehicleId && !vehicleFuelTypes.length && (
                 <span className="finance-hint">Este vehículo no tiene combustibles configurados.</span>
               )}
+              {selectedFuelType && !fuelUnitPrice && (
+                <span className="finance-hint text-destructive">Configura el precio de este combustible en Catálogos → Combustibles.</span>
+              )}
+              {selectedFuelType && fuelUnitPrice && (
+                <span className="finance-hint">Precio de catálogo: Bs {fuelUnitPrice} / {selectedFuelType.unit.code}.</span>
+              )}
             </label>
             <label>Cantidad ({selectedFuelType?.unit.code ?? 'unidad'})
               <input name="fuelQuantity" type="text" inputMode="decimal" autoComplete="off" placeholder="0.0000"
                 value={fuelQuantity} onChange={(event) => setFuelQuantity(event.target.value)} required maxLength={15} />
-              <span className="finance-hint">Hasta cuatro decimales.</span>
-            </label>
-            <label>Precio unitario (BOB)
-              <input name="fuelUnitPrice" type="text" inputMode="decimal" autoComplete="off" placeholder="0.0000"
-                value={fuelUnitPrice} onChange={(event) => setFuelUnitPrice(event.target.value)} required maxLength={15} />
               <span className="finance-hint">Hasta cuatro decimales.</span>
             </label>
             <label>Kilometraje (km)
