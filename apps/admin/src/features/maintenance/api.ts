@@ -3,7 +3,18 @@ import type { FundingSource } from '../movements/api';
 
 export type WorkshopKind = 'WORKSHOP' | 'MECHANIC' | 'DEALERSHIP';
 export type MaintenanceType = 'PREVENTIVE' | 'CORRECTIVE';
-export type MaintenanceStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type MaintenanceStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'SCHEDULED'
+  | 'IN_PROGRESS'
+  | 'WAITING_PARTS'
+  | 'COMPLETED'
+  | 'VERIFICATION'
+  | 'CLOSED'
+  | 'CANCELLED';
 
 export type Workshop = {
   id: string;
@@ -61,19 +72,35 @@ export type MaintenancePart = {
   warrantyUntil: string | null;
 };
 
+export type MaintenanceOrderService = {
+  id: string;
+  description: string;
+  cost: string;
+};
+
 export type MaintenanceOrder = {
   id: string;
+  orderNumber: string;
   type: MaintenanceType;
+  priority: FaultSeverity;
   status: MaintenanceStatus;
   title: string;
   diagnosis: string | null;
   workDone: string | null;
+  requestedOn: string | null;
   serviceDate: string;
+  workshopEntryAt: string | null;
+  workshopExitAt: string | null;
   completedOn: string | null;
   odometerKm: number | null;
+  estimatedCost: string | null;
+  budgetApproved: boolean;
   laborCost: string;
+  servicesTotal: string;
   partsTotal: string;
   totalCost: string;
+  conformityNotes: string | null;
+  cancelReason: string | null;
   notes: string | null;
   movementId: string | null;
   vehicle: { id: string; code: string; plate: string; brand: string; model: string };
@@ -81,6 +108,7 @@ export type MaintenanceOrder = {
   category: { id: string; name: string } | null;
   maintenanceType: { id: string; name: string } | null;
   plan: { id: string; name: string; intervalKm: number | null; intervalDays: number | null } | null;
+  services: MaintenanceOrderService[];
   parts: MaintenancePart[];
 };
 
@@ -124,10 +152,17 @@ export const maintenanceTypeLabels: Record<MaintenanceType, string> = {
 };
 
 export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
-  SCHEDULED: 'Programado',
-  IN_PROGRESS: 'En taller',
-  COMPLETED: 'Completado',
-  CANCELLED: 'Cancelado',
+  DRAFT: 'Borrador',
+  PENDING_APPROVAL: 'Pendiente de aprobación',
+  APPROVED: 'Aprobada',
+  REJECTED: 'Rechazada',
+  SCHEDULED: 'Programada',
+  IN_PROGRESS: 'En ejecución',
+  WAITING_PARTS: 'En espera de repuestos',
+  COMPLETED: 'Finalizada',
+  VERIFICATION: 'Verificación',
+  CLOSED: 'Cerrada',
+  CANCELLED: 'Cancelada',
 };
 
 export type FaultSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -224,6 +259,12 @@ export const maintenanceApi = {
       reference?: string | null;
     },
   ) => authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(id)}/complete`, { method: 'POST', body }),
+  transitionOrder: (
+    id: string,
+    body: { status: MaintenanceStatus; cancelReason?: string | null; conformityNotes?: string | null; budgetApproved?: boolean },
+  ) => authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(id)}/transition`, { method: 'POST', body }),
+  downloadOrderPdf: (id: string) =>
+    authenticatedRequest<Blob>(`/maintenance/orders/${encodeURIComponent(id)}/pdf`, { download: true }),
   faultReports: () => authenticatedRequest<{ data: FaultReport[] }>('/maintenance/fault-reports'),
   createFaultReport: (body: Record<string, unknown>) =>
     authenticatedRequest<FaultReport>('/maintenance/fault-reports', { method: 'POST', body }),

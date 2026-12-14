@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardList,
   CopyPlus,
+  FileDown,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -34,6 +35,7 @@ import { vehicleApi } from '../vehicles/api';
 import type { Vehicle } from '../vehicles/api';
 import {
   alertSeverityLabels,
+  faultSeverityLabels,
   maintenanceApi,
   maintenanceStatusLabels,
   maintenanceTypeLabels,
@@ -45,6 +47,7 @@ import type {
   MaintenanceAlert,
   MaintenanceOrder,
   MaintenancePlan,
+  MaintenanceStatus,
   MaintenanceTemplate,
   Workshop,
   WorkshopKind,
@@ -62,6 +65,7 @@ function alertBadgeVariant(severity: AlertSeverity): 'destructive' | 'warning' |
   return 'outline';
 }
 type DraftPart = { key: string; name: string; brand: string; quantity: string; unitPrice: string; warrantyUntil: string };
+type DraftService = { key: string; description: string; cost: string };
 
 const kmFormat = new Intl.NumberFormat('es-BO');
 
@@ -107,6 +111,7 @@ export function MaintenancePanel({
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [prefillOrder, setPrefillOrder] = useState<{ vehicleId: string; planId: string; title: string } | null>(null);
   const [draftParts, setDraftParts] = useState<DraftPart[]>([]);
+  const [draftServices, setDraftServices] = useState<DraftService[]>([]);
   const [completingOrder, setCompletingOrder] = useState<MaintenanceOrder | null>(null);
   const [completePaid, setCompletePaid] = useState(true);
   const [completeFunding, setCompleteFunding] = useState<FundingSource>('COMPANY');
@@ -311,13 +316,19 @@ export function MaintenancePanel({
         maintenanceTypeId: String(form.get('maintenanceTypeId') ?? '').trim() || null,
         planId: String(form.get('planId') ?? '').trim() || null,
         type: String(form.get('type') ?? 'PREVENTIVE'),
+        priority: String(form.get('priority') ?? 'MEDIUM'),
         status: String(form.get('status') ?? 'SCHEDULED'),
         title: String(form.get('title') ?? '').trim(),
+        responsibleId: String(form.get('responsibleId') ?? '').trim() || null,
+        estimatedCost: String(form.get('estimatedCost') ?? '').trim() || null,
         serviceDate: String(form.get('serviceDate') ?? todayBo()),
         odometerKm: odometerKm ? Number(odometerKm) : null,
         laborCost,
         diagnosis: String(form.get('diagnosis') ?? '').trim() || null,
         notes: String(form.get('notes') ?? '').trim() || null,
+        services: draftServices
+          .filter((s) => s.description.trim())
+          .map((s) => ({ description: s.description.trim(), cost: s.cost.trim() || '0' })),
         parts: draftParts
           .filter((p) => p.name.trim())
           .map((p) => ({
@@ -331,12 +342,48 @@ export function MaintenancePanel({
       setShowOrderForm(false);
       setPrefillOrder(null);
       setDraftParts([]);
-      setMessage('Orden de mantenimiento registrada.');
+      setDraftServices([]);
+      setMessage('Orden de trabajo registrada.');
       await loadAll();
     } catch (failure) {
       fail(failure);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function transitionOrder(order: MaintenanceOrder, nextStatus: MaintenanceStatus) {
+    let cancelReason: string | null = null;
+    if (nextStatus === 'CANCELLED') {
+      const reason = window.prompt('Motivo de cancelación (mínimo 3 caracteres):');
+      if (!reason || reason.trim().length < 3) return;
+      cancelReason = reason.trim();
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await maintenanceApi.transitionOrder(order.id, { status: nextStatus, cancelReason });
+      setMessage(`${order.orderNumber} actualizada a "${maintenanceStatusLabels[nextStatus]}".`);
+      await loadAll();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadPdf(order: MaintenanceOrder) {
+    try {
+      const blob = await maintenanceApi.downloadOrderPdf(order.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${order.orderNumber}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      fail(failure);
     }
   }
 
@@ -701,10 +748,33 @@ export function MaintenancePanel({
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="ord-status">Estado inicial</Label>
-                      <Select id="ord-status" name="status" defaultValue="IN_PROGRESS">
-                        <option value="SCHEDULED">Programado</option>
-                        <option value="IN_PROGRESS">En taller</option>
+                      <Select id="ord-status" name="status" defaultValue="SCHEDULED">
+                        <option value="DRAFT">Borrador</option>
+                        <option value="PENDING_APPROVAL">Pendiente de aprobación</option>
+                        <option value="APPROVED">Aprobada</option>
+                        <option value="SCHEDULED">Programada</option>
+                        <option value="IN_PROGRESS">En ejecución</option>
                       </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ord-prio">Prioridad</Label>
+                      <Select id="ord-prio" name="priority" defaultValue="MEDIUM">
+                        <option value="LOW">Baja</option>
+                        <option value="MEDIUM">Media</option>
+                        <option value="HIGH">Alta</option>
+                        <option value="CRITICAL">Crítica</option>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ord-resp">Responsable</Label>
+                      <Select id="ord-resp" name="responsibleId" defaultValue="">
+                        <option value="">Sin asignar</option>
+                        {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ord-est">Costo estimado (BOB)</Label>
+                      <Input id="ord-est" name="estimatedCost" inputMode="decimal" placeholder="Ej. 850.00" />
                     </div>
                     <div className="space-y-1.5 sm:col-span-2">
                       <Label htmlFor="ord-title">Título / Trabajo *</Label>
@@ -754,6 +824,52 @@ export function MaintenancePanel({
                       <Label htmlFor="ord-diag">Diagnóstico / Observaciones</Label>
                       <Input id="ord-diag" name="diagnosis" maxLength={1000} />
                     </div>
+                  </div>
+
+                  <div className="space-y-3 rounded-lg border border-border p-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold">Servicios incluidos en la orden</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDraftServices((prev) => [...prev, { key: crypto.randomUUID(), description: '', cost: '0.00' }])}
+                      >
+                        <Plus className="size-3.5" />
+                        Agregar servicio
+                      </Button>
+                    </div>
+                    {draftServices.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Opcional: agrega múltiples servicios detallados.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {draftServices.map((svc, idx) => (
+                          <div key={svc.key} className="grid gap-2 sm:grid-cols-6 sm:items-end">
+                            <Input
+                              placeholder="Descripción del servicio *"
+                              value={svc.description}
+                              onChange={(e) => setDraftServices((prev) => prev.map((s, i) => (i === idx ? { ...s, description: e.target.value } : s)))}
+                              className="sm:col-span-4"
+                            />
+                            <Input
+                              placeholder="Costo (BOB)"
+                              inputMode="decimal"
+                              value={svc.cost}
+                              onChange={(e) => setDraftServices((prev) => prev.map((s, i) => (i === idx ? { ...s, cost: e.target.value } : s)))}
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setDraftServices((prev) => prev.filter((_, i) => i !== idx))}
+                              aria-label="Quitar servicio"
+                            >
+                              <Trash2 className="size-4 text-destructive" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-3 rounded-lg border border-border p-4">
@@ -846,7 +962,10 @@ export function MaintenancePanel({
                   <TableBody>
                     {orders.map((order) => (
                       <TableRow key={order.id}>
-                        <TableCell className="whitespace-nowrap text-sm">{order.serviceDate}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">
+                          <div className="font-mono text-xs font-semibold text-primary">{order.orderNumber}</div>
+                          <div className="text-xs text-muted-foreground">{order.serviceDate}</div>
+                        </TableCell>
                         <TableCell>
                           <div className="font-mono font-semibold">{order.vehicle.plate}</div>
                           {order.odometerKm != null && <div className="text-xs text-muted-foreground">{kmFormat.format(order.odometerKm)} km</div>}
@@ -856,37 +975,64 @@ export function MaintenancePanel({
                           <div className="text-xs text-muted-foreground">
                             {order.category ? `${order.category.name} · ` : ''}
                             {order.workshop?.name ?? 'Sin taller'}
+                            {order.services.length > 0 ? ` · ${order.services.length} servicio(s)` : ''}
                             {order.parts.length > 0 ? ` · ${order.parts.length} repuesto(s)` : ''}
                             {order.movementId ? ' · Pagado en Egresos' : ''}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={order.type === 'PREVENTIVE' ? 'secondary' : 'outline'}>
-                            {order.maintenanceType?.name ?? maintenanceTypeLabels[order.type]}
-                          </Badge>
+                          <div className="flex flex-wrap gap-1">
+                            <Badge variant={order.type === 'PREVENTIVE' ? 'secondary' : 'outline'}>
+                              {order.maintenanceType?.name ?? maintenanceTypeLabels[order.type]}
+                            </Badge>
+                            <Badge variant={order.priority === 'CRITICAL' ? 'destructive' : order.priority === 'HIGH' ? 'warning' : 'outline'}>
+                              {faultSeverityLabels[order.priority]}
+                            </Badge>
+                          </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={order.status === 'COMPLETED' ? 'success' : order.status === 'CANCELLED' ? 'destructive' : 'warning'}>
-                            {maintenanceStatusLabels[order.status]}
-                          </Badge>
+                          {manage && order.status !== 'CLOSED' && order.status !== 'CANCELLED' ? (
+                            <Select
+                              value={order.status}
+                              disabled={busy}
+                              onChange={(e) => void transitionOrder(order, e.target.value as MaintenanceStatus)}
+                              className="h-8 text-xs"
+                            >
+                              {Object.entries(maintenanceStatusLabels).map(([val, label]) => (
+                                <option key={val} value={val}>{label}</option>
+                              ))}
+                            </Select>
+                          ) : (
+                            <Badge variant={order.status === 'CLOSED' || order.status === 'COMPLETED' ? 'success' : order.status === 'CANCELLED' || order.status === 'REJECTED' ? 'destructive' : 'warning'}>
+                              {maintenanceStatusLabels[order.status]}
+                            </Badge>
+                          )}
                         </TableCell>
-                        <TableCell className="text-right font-mono font-semibold">Bs {order.totalCost}</TableCell>
+                        <TableCell className="text-right font-mono font-semibold">
+                          <div>Bs {order.totalCost}</div>
+                          {order.estimatedCost && <div className="text-[11px] font-normal text-muted-foreground">Est. Bs {order.estimatedCost}</div>}
+                        </TableCell>
                         {manage && (
                           <TableCell className="text-right">
-                            {(order.status === 'SCHEDULED' || order.status === 'IN_PROGRESS') && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setCompletingOrder(order);
-                                  setCompletePaid(true);
-                                  setCompleteFunding('COMPANY');
-                                }}
-                              >
-                                <CheckCircle2 className="size-3.5" />
-                                Completar
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="ghost" title="Descargar OT en PDF" onClick={() => void downloadPdf(order)}>
+                                <FileDown className="size-3.5" />
                               </Button>
-                            )}
+                              {order.status !== 'COMPLETED' && order.status !== 'VERIFICATION' && order.status !== 'CLOSED' && order.status !== 'CANCELLED' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setCompletingOrder(order);
+                                    setCompletePaid(true);
+                                    setCompleteFunding('COMPANY');
+                                  }}
+                                >
+                                  <CheckCircle2 className="size-3.5" />
+                                  Finalizar
+                                </Button>
+                              )}
+                            </div>
                           </TableCell>
                         )}
                       </TableRow>

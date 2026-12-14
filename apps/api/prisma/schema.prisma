@@ -44,8 +44,9 @@ model Company {
   maintenanceTypes      MaintenanceTypeCatalog[]
   maintenanceTemplates  MaintenanceTemplate[]
   maintenancePlans      MaintenancePlan[]
-  maintenanceOrders     MaintenanceOrder[]
-  maintenanceParts      MaintenancePart[]
+  maintenanceOrders        MaintenanceOrder[]
+  maintenanceOrderServices MaintenanceOrderService[]
+  maintenanceParts         MaintenancePart[]
   faultReports          FaultReport[]
 
   @@map("companies")
@@ -713,9 +714,16 @@ enum MaintenanceType {
 }
 
 enum MaintenanceStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
   SCHEDULED
   IN_PROGRESS
+  WAITING_PARTS
   COMPLETED
+  VERIFICATION
+  CLOSED
   CANCELLED
 }
 
@@ -774,42 +782,70 @@ model MaintenancePlan {
 }
 
 model MaintenanceOrder {
-  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId   String            @map("company_id") @db.Uuid
-  vehicleId   String            @map("vehicle_id") @db.Uuid
-  workshopId  String?           @map("workshop_id") @db.Uuid
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String            @map("company_id") @db.Uuid
+  orderNumber       String?           @map("order_number")
+  vehicleId         String            @map("vehicle_id") @db.Uuid
+  workshopId        String?           @map("workshop_id") @db.Uuid
   categoryId        String?           @map("category_id") @db.Uuid
   maintenanceTypeId String?           @map("maintenance_type_id") @db.Uuid
   planId            String?           @map("plan_id") @db.Uuid
-  movementId  String?           @map("movement_id") @db.Uuid
-  type        MaintenanceType
-  status      MaintenanceStatus @default(SCHEDULED)
-  title       String
-  diagnosis   String?
-  workDone    String?           @map("work_done")
-  serviceDate DateTime          @map("service_date") @db.Date
-  completedOn DateTime?         @map("completed_on") @db.Date
-  odometerKm  Int?              @map("odometer_km")
-  laborCost   Decimal           @default(0) @map("labor_cost") @db.Decimal(14, 2)
-  notes       String?
-  createdBy   String            @map("created_by") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  movementId        String?           @map("movement_id") @db.Uuid
+  type              MaintenanceType
+  priority          FaultSeverity     @default(MEDIUM)
+  status            MaintenanceStatus @default(SCHEDULED)
+  title             String
+  diagnosis         String?
+  workDone          String?           @map("work_done")
+  requestedOn       DateTime?         @map("requested_on") @db.Date
+  requestedBy       String?           @map("requested_by") @db.Uuid
+  responsibleId     String?           @map("responsible_id") @db.Uuid
+  serviceDate       DateTime          @map("service_date") @db.Date
+  workshopEntryAt   DateTime?         @map("workshop_entry_at") @db.Timestamptz(3)
+  workshopExitAt    DateTime?         @map("workshop_exit_at") @db.Timestamptz(3)
+  completedOn       DateTime?         @map("completed_on") @db.Date
+  odometerKm        Int?              @map("odometer_km")
+  estimatedCost     Decimal?          @map("estimated_cost") @db.Decimal(14, 2)
+  budgetApproved    Boolean           @default(false) @map("budget_approved")
+  laborCost         Decimal           @default(0) @map("labor_cost") @db.Decimal(14, 2)
+  conformityNotes   String?           @map("conformity_notes")
+  cancelReason      String?           @map("cancel_reason")
+  notes             String?
+  createdBy         String            @map("created_by") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company  Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle  Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  workshop Workshop?            @relation(fields: [companyId, workshopId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  category        MaintenanceCategory?    @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  maintenanceType MaintenanceTypeCatalog? @relation(fields: [companyId, maintenanceTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  plan            MaintenancePlan?        @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  movement FinancialMovement? @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  parts    MaintenancePart[]
-  faults   FaultReport[]
+  company         Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle         Vehicle                   @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  workshop        Workshop?                 @relation(fields: [companyId, workshopId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  category        MaintenanceCategory?      @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  maintenanceType MaintenanceTypeCatalog?   @relation(fields: [companyId, maintenanceTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan            MaintenancePlan?          @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  movement        FinancialMovement?        @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  services        MaintenanceOrderService[]
+  parts           MaintenancePart[]
+  faults          FaultReport[]
 
   @@unique([companyId, id])
+  @@unique([companyId, orderNumber])
   @@index([companyId, vehicleId, serviceDate])
   @@index([companyId, status, serviceDate])
   @@map("maintenance_orders")
+}
+
+model MaintenanceOrderService {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  description String
+  cost        Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  order   MaintenanceOrder @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([companyId, orderId])
+  @@map("maintenance_order_services")
 }
 
 model MaintenancePart {

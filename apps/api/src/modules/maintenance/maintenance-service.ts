@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
+import { buildSimplePdf } from '../reports/report-service.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { hasTenantPermission } from '../auth/auth-repository.js';
 import type { Actor } from '../auth/auth-service.js';
@@ -13,6 +14,7 @@ import type {
   CreateTemplateInput,
   CreateWorkshopInput,
   GroupFaultsToOrderInput,
+  TransitionOrderInput,
   UpdateFaultReportInput,
   UpdateOrderInput,
   UpdatePlanInput,
@@ -54,27 +56,39 @@ const orderInclude = {
   category: { select: { id: true, name: true } },
   maintenanceType: { select: { id: true, name: true } },
   plan: { select: { id: true, name: true, intervalKm: true, intervalDays: true } },
+  services: { orderBy: { createdAt: 'asc' as const } },
   parts: { orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.MaintenanceOrderInclude;
 
 type OrderRow = Prisma.MaintenanceOrderGetPayload<{ include: typeof orderInclude }>;
 
 function orderJson(row: OrderRow) {
+  const servicesTotal = row.services.reduce((acc, s) => acc.plus(s.cost), new Prisma.Decimal(0));
   const partsTotal = row.parts.reduce((acc, part) => acc.plus(part.subtotal), new Prisma.Decimal(0));
-  const totalCost = row.laborCost.plus(partsTotal).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const totalCost = row.laborCost.plus(servicesTotal).plus(partsTotal).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   return {
     id: row.id,
+    orderNumber: row.orderNumber ?? `OT-${row.id.slice(0, 8).toUpperCase()}`,
     type: row.type,
+    priority: row.priority,
     status: row.status,
     title: row.title,
     diagnosis: row.diagnosis,
     workDone: row.workDone,
+    requestedOn: dateOnly(row.requestedOn),
     serviceDate: dateOnly(row.serviceDate)!,
+    workshopEntryAt: row.workshopEntryAt?.toISOString() ?? null,
+    workshopExitAt: row.workshopExitAt?.toISOString() ?? null,
     completedOn: dateOnly(row.completedOn),
     odometerKm: row.odometerKm,
+    estimatedCost: row.estimatedCost?.toFixed(2) ?? null,
+    budgetApproved: row.budgetApproved,
     laborCost: row.laborCost.toFixed(2),
+    servicesTotal: servicesTotal.toFixed(2),
     partsTotal: partsTotal.toFixed(2),
     totalCost: totalCost.toFixed(2),
+    conformityNotes: row.conformityNotes,
+    cancelReason: row.cancelReason,
     notes: row.notes,
     movementId: row.movementId,
     vehicle: row.vehicle,
@@ -82,6 +96,11 @@ function orderJson(row: OrderRow) {
     category: row.category,
     maintenanceType: row.maintenanceType,
     plan: row.plan,
+    services: row.services.map((s) => ({
+      id: s.id,
+      description: s.description,
+      cost: s.cost.toFixed(2),
+    })),
     parts: row.parts.map((part) => ({
       id: part.id,
       name: part.name,
@@ -93,6 +112,15 @@ function orderJson(row: OrderRow) {
     })),
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+async function nextOrderNumber(tx: Prisma.TransactionClient, companyId: string): Promise<string> {
+  const year = new Date().getUTCFullYear();
+  const prefix = `OT-${year}-`;
+  const count = await tx.maintenanceOrder.count({
+    where: { companyId, orderNumber: { startsWith: prefix } },
+  });
+  return `${prefix}${String(count + 1).padStart(6, '0')}`;
 }
 
 export function createMaintenanceService(db: PrismaClient) {
@@ -429,7 +457,7 @@ export function createMaintenanceService(db: PrismaClient) {
       });
     },
 
-    async listOrders(actor: Actor, filters: { vehicleId?: string; status?: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; type?: 'PREVENTIVE' | 'CORRECTIVE' }) {
+    async listOrders(actor: Actor, filters: { vehicleId?: string; status?: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SCHEDULED' | 'IN_PROGRESS' | 'WAITING_PARTS' | 'COMPLETED' | 'VERIFICATION' | 'CLOSED' | 'CANCELLED'; type?: 'PREVENTIVE' | 'CORRECTIVE' }) {
       await requireRead(actor);
       const rows = await db.maintenanceOrder.findMany({
         where: {
@@ -459,24 +487,38 @@ export function createMaintenanceService(db: PrismaClient) {
           if (!plan || plan.vehicleId !== input.vehicleId) throw invalid('El plan preventivo no corresponde al vehículo seleccionado.');
         }
 
+        const orderNumber = await nextOrderNumber(tx, actor.companyId);
         const row = await tx.maintenanceOrder.create({
           data: {
             companyId: actor.companyId,
+            orderNumber,
             vehicleId: input.vehicleId,
             workshopId: input.workshopId ?? null,
             categoryId: input.categoryId ?? null,
             maintenanceTypeId: input.maintenanceTypeId ?? null,
             planId: input.planId ?? null,
             type: input.type,
+            priority: input.priority,
             status: input.status,
             title: input.title,
             diagnosis: input.diagnosis ?? null,
             workDone: input.workDone ?? null,
+            requestedOn: input.requestedOn ?? todayUtcDate(),
+            requestedBy: actor.userId,
+            responsibleId: input.responsibleId ?? null,
             serviceDate: input.serviceDate,
             odometerKm: input.odometerKm ?? null,
+            estimatedCost: input.estimatedCost ?? null,
             laborCost: input.laborCost,
             notes: input.notes ?? null,
             createdBy: actor.userId,
+            services: input.services.length ? {
+              create: input.services.map((s) => ({
+                companyId: actor.companyId,
+                description: s.description,
+                cost: s.cost,
+              })),
+            } : undefined,
             parts: input.parts.length ? {
               create: input.parts.map((part) => ({
                 companyId: actor.companyId,
@@ -931,9 +973,11 @@ export function createMaintenanceService(db: PrismaClient) {
           ? `Reparación: ${faults[0].category?.name ?? faults[0].description.slice(0, 60)}`
           : `Reparación agrupada (${faults.length} fallas)`;
 
+        const orderNumber = await nextOrderNumber(tx, actor.companyId);
         const order = await tx.maintenanceOrder.create({
           data: {
             companyId: actor.companyId,
+            orderNumber,
             vehicleId,
             workshopId: input.workshopId ?? null,
             categoryId: faults[0].categoryId ?? null,
@@ -969,6 +1013,84 @@ export function createMaintenanceService(db: PrismaClient) {
         });
         return orderJson(order);
       });
+    },
+
+    async transitionOrder(actor: Actor, id: string, input: TransitionOrderInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceOrder.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Orden de trabajo no encontrada.');
+        if (existing.status === 'CLOSED' || existing.status === 'CANCELLED') {
+          throw invalid('Una orden cerrada o cancelada no puede cambiar de estado.');
+        }
+
+        const now = new Date();
+        const updated = await tx.maintenanceOrder.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            status: input.status,
+            ...(input.status === 'APPROVED' ? { budgetApproved: true } : {}),
+            ...(input.budgetApproved !== undefined ? { budgetApproved: input.budgetApproved } : {}),
+            ...(input.status === 'IN_PROGRESS' && !existing.workshopEntryAt ? { workshopEntryAt: now } : {}),
+            ...(input.status === 'COMPLETED' && !existing.workshopExitAt ? { workshopExitAt: now, completedOn: todayUtcDate() } : {}),
+            ...(input.conformityNotes !== undefined ? { conformityNotes: input.conformityNotes } : {}),
+            ...(input.cancelReason !== undefined ? { cancelReason: input.cancelReason } : {}),
+          },
+          include: orderInclude,
+        });
+        await tx.auditLog.create({
+          data: {
+            companyId: actor.companyId,
+            actorId: actor.userId,
+            action: `MAINTENANCE_ORDER_${input.status}`,
+            entityType: 'maintenance-order',
+            entityId: id,
+            requestId,
+            reason: input.cancelReason ?? input.conformityNotes ?? undefined,
+          },
+        });
+        return orderJson(updated);
+      });
+    },
+
+    async renderOrderPdf(actor: Actor, id: string): Promise<{ filename: string; buffer: Buffer }> {
+      await requireRead(actor);
+      const row = await db.maintenanceOrder.findUnique({
+        where: { companyId_id: { companyId: actor.companyId, id } },
+        include: { ...orderInclude, company: { select: { name: true, legalName: true, nit: true } } },
+      });
+      if (!row) throw notFound('Orden de trabajo no encontrada.');
+      const data = orderJson(row);
+
+      const lines: string[] = [
+        `${row.company.name} - ${row.company.legalName}${row.company.nit ? ` (NIT ${row.company.nit})` : ''}`,
+        `ORDEN DE TRABAJO: ${data.orderNumber}`,
+        `Estado: ${data.status} | Prioridad: ${data.priority} | Fecha programada: ${data.serviceDate}`,
+        '------------------------------------------------------------------------',
+        `Vehiculo: ${data.vehicle.brand} ${data.vehicle.model} (${data.vehicle.plate} / ${data.vehicle.code})`,
+        `Kilometraje: ${data.odometerKm != null ? `${data.odometerKm} km` : 'No registrado'}`,
+        `Taller / Mecanico: ${data.workshop?.name ?? 'Sin asignar'}`,
+        `Categoria / Tipo: ${data.category?.name ?? '-'} / ${data.maintenanceType?.name ?? data.type}`,
+        '',
+        `Titulo: ${data.title}`,
+        ...(data.diagnosis ? [`Diagnostico: ${data.diagnosis}`] : []),
+        ...(data.workDone ? [`Trabajo realizado: ${data.workDone}`] : []),
+        '',
+        ...(data.services.length > 0 ? ['Servicios incluidos:', ...data.services.map((s, i) => `  ${i + 1}. ${s.description} - Bs ${s.cost}`), ''] : []),
+        ...(data.parts.length > 0 ? ['Repuestos utilizados:', ...data.parts.map((p, i) => `  ${i + 1}. ${p.name}${p.brand ? ` (${p.brand})` : ''} - ${p.quantity} x Bs ${p.unitPrice} = Bs ${p.subtotal}`), ''] : []),
+        'Resumen economico (BOB):',
+        ...(data.estimatedCost ? [`  Costo estimado: Bs ${data.estimatedCost}`] : []),
+        `  Mano de obra: Bs ${data.laborCost}`,
+        `  Servicios: Bs ${data.servicesTotal}`,
+        `  Repuestos: Bs ${data.partsTotal}`,
+        `  TOTAL REAL: Bs ${data.totalCost}`,
+        '',
+        '',
+        '______________________________        ______________________________',
+        '    Responsable / Taller                  Conformidad / Empresa',
+      ];
+
+      return { filename: `${data.orderNumber}.pdf`, buffer: buildSimplePdf(lines) };
     },
   };
 }

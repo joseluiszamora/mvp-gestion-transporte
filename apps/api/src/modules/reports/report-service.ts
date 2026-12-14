@@ -43,7 +43,7 @@ function pdfEscape(text: string) {
     .replace(/\)/g, '\\)');
 }
 
-function buildSimplePdf(lines: string[]): Buffer {
+export function buildSimplePdf(lines: string[]): Buffer {
   const pageLines = lines.slice(0, 52);
   const contentParts = ['BT', '/F1 10 Tf', '40 760 Td', '14 TL'];
   for (let i = 0; i < pageLines.length; i += 1) {

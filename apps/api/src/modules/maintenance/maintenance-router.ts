@@ -15,6 +15,7 @@ import {
   groupFaultsToOrderInput,
   maintenanceStatus,
   maintenanceType,
+  transitionOrderInput,
   updateFaultReportInput,
   updateOrderInput,
   updatePlanInput,
@@ -134,6 +135,21 @@ export function createMaintenanceRouter(
     guardWeb(request, origins);
     const input = completeOrderInput.parse(request.body);
     response.json(await service.completeOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.post('/orders/:id/transition', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = transitionOrderInput.parse(request.body);
+    response.json(await service.transitionOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.get('/orders/:id/pdf', async (request, response) => {
+    const { filename, buffer } = await service.renderOrderPdf(response.locals.actor, id.parse(request.params.id));
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+    response.send(buffer);
   });
 
   router.get('/fault-reports', async (request, response) => {

@@ -16,7 +16,19 @@ const nonNegativeDecimal4 = z.string()
 
 export const workshopKind = z.enum(['WORKSHOP', 'MECHANIC', 'DEALERSHIP']);
 export const maintenanceType = z.enum(['PREVENTIVE', 'CORRECTIVE']);
-export const maintenanceStatus = z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
+export const maintenanceStatus = z.enum([
+  'DRAFT',
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'REJECTED',
+  'SCHEDULED',
+  'IN_PROGRESS',
+  'WAITING_PARTS',
+  'COMPLETED',
+  'VERIFICATION',
+  'CLOSED',
+  'CANCELLED',
+]);
 
 export const createWorkshopInput = z.strictObject({
   name: z.string().trim().min(1).max(150),
@@ -157,6 +169,11 @@ export const maintenancePartInput = z.strictObject({
   subtotal: part.quantity.mul(part.unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
 }));
 
+export const orderServiceInput = z.strictObject({
+  description: z.string().trim().min(1).max(200),
+  cost: nonNegativeMoney.default(new Prisma.Decimal(0)),
+});
+
 export const createOrderInput = z.strictObject({
   vehicleId: uuid,
   workshopId: uuid.nullable().optional(),
@@ -164,15 +181,31 @@ export const createOrderInput = z.strictObject({
   maintenanceTypeId: uuid.nullable().optional(),
   planId: uuid.nullable().optional(),
   type: maintenanceType,
-  status: z.enum(['SCHEDULED', 'IN_PROGRESS']).default('SCHEDULED'),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).default('MEDIUM'),
+  status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED', 'IN_PROGRESS']).default('SCHEDULED'),
   title: z.string().trim().min(1).max(180),
   diagnosis: z.string().trim().min(1).max(1000).nullable().optional(),
   workDone: z.string().trim().min(1).max(1000).nullable().optional(),
+  requestedOn: businessDate.nullable().optional(),
+  responsibleId: uuid.nullable().optional(),
   serviceDate: businessDate,
   odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  estimatedCost: nonNegativeMoney.nullable().optional(),
   laborCost: nonNegativeMoney.default(new Prisma.Decimal(0)),
   notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  services: z.array(orderServiceInput).max(50).default([]),
   parts: z.array(maintenancePartInput).max(100).default([]),
+});
+
+export const transitionOrderInput = z.strictObject({
+  status: maintenanceStatus,
+  cancelReason: z.string().trim().min(3).max(500).nullable().optional(),
+  conformityNotes: z.string().trim().min(1).max(1000).nullable().optional(),
+  budgetApproved: z.boolean().optional(),
+}).superRefine((value, context) => {
+  if (value.status === 'CANCELLED' && !value.cancelReason) {
+    context.addIssue({ code: 'custom', message: 'Indica el motivo de cancelación de la orden.', path: ['cancelReason'] });
+  }
 });
 
 export const updateOrderInput = z.strictObject({
@@ -222,5 +255,6 @@ export type CreateFaultReportInput = z.output<typeof createFaultReportInput>;
 export type UpdateFaultReportInput = z.output<typeof updateFaultReportInput>;
 export type GroupFaultsToOrderInput = z.output<typeof groupFaultsToOrderInput>;
 export type CreateOrderInput = z.output<typeof createOrderInput>;
+export type TransitionOrderInput = z.output<typeof transitionOrderInput>;
 export type UpdateOrderInput = z.output<typeof updateOrderInput>;
 export type CompleteOrderInput = z.output<typeof completeOrderInput>;
