@@ -67,6 +67,7 @@ export function MaintenancePanel({
   const [plans, setPlans] = useState<MaintenancePlan[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [categories, setCategories] = useState<Entry[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<Entry[]>([]);
   const [users, setUsers] = useState<{ id: string; name: string; emailNormalized: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -109,6 +110,7 @@ export function MaintenancePanel({
       setPlans(p.data);
       setWorkshops(w.data);
       setVehicles(v.data);
+      setCategories(cats.catalogs['maintenance-categories'] ?? []);
       setPaymentMethods(cats.catalogs['payment-methods']);
       setUsers(u.data);
     } catch (failure) {
@@ -189,6 +191,7 @@ export function MaintenancePanel({
       await maintenanceApi.createOrder({
         vehicleId: String(form.get('vehicleId') ?? ''),
         workshopId: String(form.get('workshopId') ?? '').trim() || null,
+        categoryId: String(form.get('categoryId') ?? '').trim() || null,
         planId: String(form.get('planId') ?? '').trim() || null,
         type: String(form.get('type') ?? 'PREVENTIVE'),
         status: String(form.get('status') ?? 'SCHEDULED'),
@@ -569,6 +572,13 @@ export function MaintenancePanel({
                       </Select>
                     </div>
                     <div className="space-y-1.5">
+                      <Label htmlFor="ord-cat">Categoría / Sistema</Label>
+                      <Select id="ord-cat" name="categoryId" defaultValue="">
+                        <option value="">Sin categoría</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="ord-plan">Plan preventivo (opcional)</Label>
                       <Select id="ord-plan" name="planId" defaultValue={prefillOrder?.planId ?? ''}>
                         <option value="">Ninguno</option>
@@ -687,6 +697,7 @@ export function MaintenancePanel({
                         <TableCell>
                           <div className="font-medium">{order.title}</div>
                           <div className="text-xs text-muted-foreground">
+                            {order.category ? `${order.category.name} · ` : ''}
                             {order.workshop?.name ?? 'Sin taller'}
                             {order.parts.length > 0 ? ` · ${order.parts.length} repuesto(s)` : ''}
                             {order.movementId ? ' · Pagado en Egresos' : ''}

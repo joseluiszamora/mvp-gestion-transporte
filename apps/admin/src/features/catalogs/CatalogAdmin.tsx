@@ -14,6 +14,7 @@ import {
   Settings,
   Tags,
   Truck,
+  Wrench,
 } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
@@ -41,6 +42,7 @@ const catalogIcons: Record<CatalogKey, typeof Tags> = {
   'fuel-types': Fuel,
   'vehicle-types': Truck,
   'document-types': FileText,
+  'maintenance-categories': Wrench,
   suppliers: Building2,
 };
 
@@ -51,6 +53,7 @@ const catalogDescriptions: Record<CatalogKey, string> = {
   'fuel-types': 'Tipos de combustible y su unidad de medida.',
   'vehicle-types': 'Clasificación de unidades de la flota.',
   'document-types': 'Tipos de documentos vehiculares (SOAT, pólizas, inspección).',
+  'maintenance-categories': 'Sistemas y categorías para clasificar órdenes de mantenimiento y reparación.',
   suppliers: 'Proveedores de servicios, repuestos y vehículos.',
 };
 

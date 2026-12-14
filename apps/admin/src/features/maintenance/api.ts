@@ -57,6 +57,7 @@ export type MaintenanceOrder = {
   movementId: string | null;
   vehicle: { id: string; code: string; plate: string; brand: string; model: string };
   workshop: { id: string; name: string; kind: WorkshopKind } | null;
+  category: { id: string; name: string } | null;
   plan: { id: string; name: string; intervalKm: number | null; intervalDays: number | null } | null;
   parts: MaintenancePart[];
 };

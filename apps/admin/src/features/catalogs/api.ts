@@ -7,6 +7,7 @@ export const catalogLabels = {
   'fuel-types': 'Combustibles',
   'vehicle-types': 'Tipos de vehículo',
   'document-types': 'Tipos de documento',
+  'maintenance-categories': 'Mantenimientos y reparaciones',
   suppliers: 'Proveedores',
 } as const;
 

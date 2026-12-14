@@ -39,6 +39,24 @@ export const defaultVehicleTypeNames = [
   'Remolque',
 ];
 
+export const defaultMaintenanceCategoryNames = [
+  'Motor',
+  'Sistema de lubricación',
+  'Sistema de refrigeración',
+  'Sistema eléctrico',
+  'Sistema de frenos',
+  'Suspensión',
+  'Dirección',
+  'Transmisión',
+  'Neumáticos',
+  'Carrocería',
+  'Sistema de combustible',
+  'Sistema GNV',
+  'Furgón',
+  'Accesorios',
+  'Otros',
+];
+
 export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: string) {
   await tx.financialCategory.createMany({
     skipDuplicates: true,
@@ -80,6 +98,14 @@ export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: stri
     skipDuplicates: true,
     data: defaultVehicleTypeNames.map((name) => ({
       id: seedId(companyId, 'vehicle-type', name),
+      companyId,
+      name,
+    })),
+  });
+  await tx.maintenanceCategory.createMany({
+    skipDuplicates: true,
+    data: defaultMaintenanceCategoryNames.map((name) => ({
+      id: seedId(companyId, 'maintenance-category', name),
       companyId,
       name,
     })),

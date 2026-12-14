@@ -45,6 +45,7 @@ function todayUtcDate(): Date {
 const orderInclude = {
   vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
   workshop: { select: { id: true, name: true, kind: true } },
+  category: { select: { id: true, name: true } },
   plan: { select: { id: true, name: true, intervalKm: true, intervalDays: true } },
   parts: { orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.MaintenanceOrderInclude;
@@ -71,6 +72,7 @@ function orderJson(row: OrderRow) {
     movementId: row.movementId,
     vehicle: row.vehicle,
     workshop: row.workshop,
+    category: row.category,
     plan: row.plan,
     parts: row.parts.map((part) => ({
       id: part.id,
@@ -299,6 +301,7 @@ export function createMaintenanceService(db: PrismaClient) {
             companyId: actor.companyId,
             vehicleId: input.vehicleId,
             workshopId: input.workshopId ?? null,
+            categoryId: input.categoryId ?? null,
             planId: input.planId ?? null,
             type: input.type,
             status: input.status,
@@ -360,6 +363,7 @@ export function createMaintenanceService(db: PrismaClient) {
           where: { companyId_id: { companyId: actor.companyId, id } },
           data: {
             ...(input.workshopId !== undefined ? { workshopId: input.workshopId } : {}),
+            ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
             ...(input.planId !== undefined ? { planId: input.planId } : {}),
             ...(input.type !== undefined ? { type: input.type } : {}),
             ...(input.status !== undefined ? { status: input.status } : {}),
