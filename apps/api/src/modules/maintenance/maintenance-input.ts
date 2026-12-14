@@ -77,7 +77,7 @@ export const updatePlanInput = z.strictObject({
   active: z.boolean().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Indica al menos un campo para actualizar.');
 
-export const createTemplateInput = z.strictObject({
+const templateBase = z.strictObject({
   name: z.string().trim().min(1).max(150),
   description: z.string().trim().min(1).max(500).nullable().optional(),
   intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
@@ -87,12 +87,14 @@ export const createTemplateInput = z.strictObject({
   alertBeforeDays: z.number().int().min(0).max(365).default(15),
   alertBeforeHours: z.number().int().min(0).max(10_000).default(50),
   active: z.boolean().default(true),
-}).refine(
+});
+
+export const createTemplateInput = templateBase.refine(
   (value) => value.intervalKm != null || value.intervalDays != null || value.intervalHours != null,
   'La plantilla debe definir al menos un intervalo (km, días u horas).',
 );
 
-export const updateTemplateInput = createTemplateInput.partial().refine(
+export const updateTemplateInput = templateBase.partial().refine(
   (value) => Object.keys(value).length > 0,
   'Indica al menos un campo para actualizar.',
 );
