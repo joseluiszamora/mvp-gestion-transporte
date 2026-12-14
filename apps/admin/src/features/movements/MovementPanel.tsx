@@ -284,7 +284,7 @@ function MovementEditor({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const movementType = String(form.get('type')) as MovementType;
+    const movementType: MovementType = type;
     const chosenVehicleId = String(form.get('vehicleId') ?? '').trim() || null;
     let fuel: MovementInput['fuel'] = null;
     let items: MovementInput['items'] = null;
