@@ -20,6 +20,8 @@ import { createReportRouter } from './modules/reports/report-router.js';
 import type { ReportService } from './modules/reports/report-service.js';
 import { createAuditRouter } from './modules/audit/audit-router.js';
 import type { AuditService } from './modules/audit/audit-service.js';
+import { createMaintenanceRouter } from './modules/maintenance/maintenance-router.js';
+import type { MaintenanceService } from './modules/maintenance/maintenance-service.js';
 
 export type AuthOptions = {
   service: AuthService;
@@ -33,6 +35,7 @@ export type AuthOptions = {
   imports?: ImportService;
   reports?: ReportService;
   audit?: AuditService;
+  maintenance?: MaintenanceService;
 };
 
 export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOptions) {
@@ -95,6 +98,9 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     }
     if (auth.audit) {
       app.use('/api/v1/audit-logs', createAuditRouter(auth.service, auth.audit, auth.origins));
+    }
+    if (auth.maintenance) {
+      app.use('/api/v1/maintenance', createMaintenanceRouter(auth.service, auth.maintenance, auth.origins));
     }
   }
 

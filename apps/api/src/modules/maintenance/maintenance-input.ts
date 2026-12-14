@@ -1,0 +1,131 @@
+import { Prisma } from '../../generated/prisma/client.js';
+import { z } from 'zod';
+import { businessDate, fundingSource } from '../movements/movement-input.js';
+
+const uuid = z.uuid();
+const nonNegativeMoney = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/)
+  .transform((value) => new Prisma.Decimal(value));
+const positiveDecimal4 = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/)
+  .refine((value) => new Prisma.Decimal(value).gt(0), 'La cantidad debe ser mayor que cero.')
+  .transform((value) => new Prisma.Decimal(value));
+const nonNegativeDecimal4 = z.string()
+  .regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?$/)
+  .transform((value) => new Prisma.Decimal(value));
+
+export const workshopKind = z.enum(['WORKSHOP', 'MECHANIC', 'DEALERSHIP']);
+export const maintenanceType = z.enum(['PREVENTIVE', 'CORRECTIVE']);
+export const maintenanceStatus = z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
+
+export const createWorkshopInput = z.strictObject({
+  name: z.string().trim().min(1).max(150),
+  kind: workshopKind.default('WORKSHOP'),
+  specialty: z.string().trim().min(1).max(150).nullable().optional(),
+  phone: z.string().trim().min(1).max(60).nullable().optional(),
+  address: z.string().trim().min(1).max(250).nullable().optional(),
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  active: z.boolean().default(true),
+});
+
+export const updateWorkshopInput = createWorkshopInput.partial().refine(
+  (value) => Object.keys(value).length > 0,
+  'Indica al menos un campo para actualizar.',
+);
+
+export const createPlanInput = z.strictObject({
+  vehicleId: uuid,
+  name: z.string().trim().min(1).max(150),
+  intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
+  intervalDays: z.number().int().min(1).max(3650).nullable().optional(),
+  lastDoneKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  lastDoneDate: businessDate.nullable().optional(),
+  nextDueKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  nextDueDate: businessDate.nullable().optional(),
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  active: z.boolean().default(true),
+}).refine(
+  (value) => value.intervalKm != null || value.intervalDays != null,
+  'Define al menos un intervalo por kilometraje o por días.',
+);
+
+export const updatePlanInput = z.strictObject({
+  name: z.string().trim().min(1).max(150).optional(),
+  intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
+  intervalDays: z.number().int().min(1).max(3650).nullable().optional(),
+  lastDoneKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  lastDoneDate: businessDate.nullable().optional(),
+  nextDueKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  nextDueDate: businessDate.nullable().optional(),
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  active: z.boolean().optional(),
+}).refine((value) => Object.keys(value).length > 0, 'Indica al menos un campo para actualizar.');
+
+export const maintenancePartInput = z.strictObject({
+  name: z.string().trim().min(1).max(160),
+  brand: z.string().trim().min(1).max(100).nullable().optional(),
+  quantity: positiveDecimal4,
+  unitPrice: nonNegativeDecimal4,
+  warrantyUntil: businessDate.nullable().optional(),
+}).transform((part) => ({
+  ...part,
+  subtotal: part.quantity.mul(part.unitPrice).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
+}));
+
+export const createOrderInput = z.strictObject({
+  vehicleId: uuid,
+  workshopId: uuid.nullable().optional(),
+  planId: uuid.nullable().optional(),
+  type: maintenanceType,
+  status: z.enum(['SCHEDULED', 'IN_PROGRESS']).default('SCHEDULED'),
+  title: z.string().trim().min(1).max(180),
+  diagnosis: z.string().trim().min(1).max(1000).nullable().optional(),
+  workDone: z.string().trim().min(1).max(1000).nullable().optional(),
+  serviceDate: businessDate,
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  laborCost: nonNegativeMoney.default(new Prisma.Decimal(0)),
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  parts: z.array(maintenancePartInput).max(100).default([]),
+});
+
+export const updateOrderInput = z.strictObject({
+  workshopId: uuid.nullable().optional(),
+  planId: uuid.nullable().optional(),
+  type: maintenanceType.optional(),
+  status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'CANCELLED']).optional(),
+  title: z.string().trim().min(1).max(180).optional(),
+  diagnosis: z.string().trim().min(1).max(1000).nullable().optional(),
+  workDone: z.string().trim().min(1).max(1000).nullable().optional(),
+  serviceDate: businessDate.optional(),
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  laborCost: nonNegativeMoney.optional(),
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+  parts: z.array(maintenancePartInput).max(100).optional(),
+}).refine((value) => Object.keys(value).length > 0, 'Indica al menos un campo para actualizar.');
+
+export const completeOrderInput = z.strictObject({
+  completedOn: businessDate,
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  workDone: z.string().trim().min(1).max(1000).nullable().optional(),
+  laborCost: nonNegativeMoney.optional(),
+  paid: z.boolean().default(false),
+  paymentMethodId: uuid.nullable().optional(),
+  fundingSource: fundingSource.default('COMPANY'),
+  relatedUserId: uuid.nullable().optional(),
+  reference: z.string().trim().min(1).max(120).nullable().optional(),
+}).superRefine((value, context) => {
+  if (value.paid && !value.paymentMethodId) {
+    context.addIssue({ code: 'custom', message: 'Selecciona un método de pago para registrar el egreso.', path: ['paymentMethodId'] });
+  }
+  if (value.paid && value.fundingSource === 'USER_LOAN' && !value.relatedUserId) {
+    context.addIssue({ code: 'custom', message: 'Un préstamo de usuario requiere seleccionar el usuario relacionado.', path: ['relatedUserId'] });
+  }
+});
+
+export type CreateWorkshopInput = z.output<typeof createWorkshopInput>;
+export type UpdateWorkshopInput = z.output<typeof updateWorkshopInput>;
+export type CreatePlanInput = z.output<typeof createPlanInput>;
+export type UpdatePlanInput = z.output<typeof updatePlanInput>;
+export type CreateOrderInput = z.output<typeof createOrderInput>;
+export type UpdateOrderInput = z.output<typeof updateOrderInput>;
+export type CompleteOrderInput = z.output<typeof completeOrderInput>;

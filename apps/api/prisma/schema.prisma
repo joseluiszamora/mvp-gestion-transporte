@@ -38,7 +38,11 @@ model Company {
   importBatches        ImportBatch[]
   importRows           ImportRow[]
 
-  vehicles Vehicle[]
+  vehicles          Vehicle[]
+  workshops         Workshop[]
+  maintenancePlans  MaintenancePlan[]
+  maintenanceOrders MaintenanceOrder[]
+  maintenanceParts  MaintenancePart[]
 
   @@map("companies")
 }
@@ -383,6 +387,7 @@ model FinancialMovement {
   items                 FinancialMovementItem[]
   fuelRecord            FuelRecord?
   odometerLogs          VehicleOdometerLog[]
+  maintenanceOrders     MaintenanceOrder[]
   importRows            ImportRow[]
 
   company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -543,6 +548,8 @@ model Vehicle {
   documents          VehicleDocument[]
   photo              VehiclePhoto?
   odometer           VehicleOdometerLog[]
+  maintenancePlans   MaintenancePlan[]
+  maintenanceOrders  MaintenanceOrder[]
   financialMovements FinancialMovement[]
 
   @@unique([companyId, id])
@@ -687,4 +694,121 @@ model SyncChange {
   @@index([companyId, sequence])
   @@index([companyId, audienceUserId, sequence])
   @@map("sync_changes")
+}
+
+enum WorkshopKind {
+  WORKSHOP
+  MECHANIC
+  DEALERSHIP
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Workshop {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String       @map("company_id") @db.Uuid
+  name      String
+  kind      WorkshopKind @default(WORKSHOP)
+  specialty String?
+  phone     String?
+  address   String?
+  notes     String?
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orders  MaintenanceOrder[]
+
+  @@unique([companyId, id])
+  @@index([companyId, active, name])
+  @@map("workshops")
+}
+
+model MaintenancePlan {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  vehicleId    String    @map("vehicle_id") @db.Uuid
+  name         String
+  intervalKm   Int?      @map("interval_km")
+  intervalDays Int?      @map("interval_days")
+  lastDoneKm   Int?      @map("last_done_km")
+  lastDoneDate DateTime? @map("last_done_date") @db.Date
+  nextDueKm    Int?      @map("next_due_km")
+  nextDueDate  DateTime? @map("next_due_date") @db.Date
+  notes        String?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  orders  MaintenanceOrder[]
+
+  @@unique([companyId, id])
+  @@index([companyId, vehicleId, active])
+  @@map("maintenance_plans")
+}
+
+model MaintenanceOrder {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String            @map("company_id") @db.Uuid
+  vehicleId   String            @map("vehicle_id") @db.Uuid
+  workshopId  String?           @map("workshop_id") @db.Uuid
+  planId      String?           @map("plan_id") @db.Uuid
+  movementId  String?           @map("movement_id") @db.Uuid
+  type        MaintenanceType
+  status      MaintenanceStatus @default(SCHEDULED)
+  title       String
+  diagnosis   String?
+  workDone    String?           @map("work_done")
+  serviceDate DateTime          @map("service_date") @db.Date
+  completedOn DateTime?         @map("completed_on") @db.Date
+  odometerKm  Int?              @map("odometer_km")
+  laborCost   Decimal           @default(0) @map("labor_cost") @db.Decimal(14, 2)
+  notes       String?
+  createdBy   String            @map("created_by") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle  Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  workshop Workshop?          @relation(fields: [companyId, workshopId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan     MaintenancePlan?   @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  movement FinancialMovement? @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  parts    MaintenancePart[]
+
+  @@unique([companyId, id])
+  @@index([companyId, vehicleId, serviceDate])
+  @@index([companyId, status, serviceDate])
+  @@map("maintenance_orders")
+}
+
+model MaintenancePart {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  name          String
+  brand         String?
+  quantity      Decimal   @db.Decimal(14, 4)
+  unitPrice     Decimal   @map("unit_price") @db.Decimal(14, 4)
+  subtotal      Decimal   @db.Decimal(14, 2)
+  warrantyUntil DateTime? @map("warranty_until") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  order   MaintenanceOrder @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([companyId, orderId])
+  @@map("maintenance_parts")
 }

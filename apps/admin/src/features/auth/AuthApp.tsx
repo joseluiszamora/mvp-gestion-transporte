@@ -15,6 +15,7 @@ import {
   TrendingDown,
   TrendingUp,
   Truck,
+  Wrench,
   X,
 } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
@@ -32,12 +33,13 @@ import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { ImportPanel } from '../imports/ImportPanel';
 import { MovementPanel } from '../movements/MovementPanel';
 import { DashboardPanel } from '../reports/DashboardPanel';
+import { MaintenancePanel } from '../maintenance/MaintenancePanel';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
-type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'imports' | 'catalogs' | 'audit' | 'users';
+type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'users';
 type NavGroup = 'Principal' | 'Operación' | 'Administración';
 
 type NavItem = {
@@ -108,6 +110,9 @@ export function AuthApp() {
     }
     if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
       list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
+    }
+    if (profile.permissions.includes('vehicles.read_all')) {
+      list.push({ id: 'maintenance', label: 'Mantenimientos', group: 'Operación', icon: Wrench });
     }
     if (profile.permissions.includes('imports.manage')) {
       list.push({ id: 'imports', label: 'Importar Excel', group: 'Operación', icon: FileSpreadsheet });
@@ -378,6 +383,12 @@ export function AuthApp() {
             <VehiclePanel
               manage={profile.permissions.includes('vehicles.manage')}
               staff={profile.permissions.includes('vehicles.read_all')}
+              onExpired={endSession}
+            />
+          )}
+          {currentSection === 'maintenance' && (
+            <MaintenancePanel
+              manage={profile.permissions.includes('vehicles.manage')}
               onExpired={endSession}
             />
           )}

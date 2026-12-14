@@ -1,0 +1,127 @@
+import { authenticatedRequest } from '../auth/api';
+import type { FundingSource } from '../movements/api';
+
+export type WorkshopKind = 'WORKSHOP' | 'MECHANIC' | 'DEALERSHIP';
+export type MaintenanceType = 'PREVENTIVE' | 'CORRECTIVE';
+export type MaintenanceStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export type Workshop = {
+  id: string;
+  name: string;
+  kind: WorkshopKind;
+  specialty: string | null;
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  active: boolean;
+};
+
+export type MaintenancePlan = {
+  id: string;
+  name: string;
+  intervalKm: number | null;
+  intervalDays: number | null;
+  lastDoneKm: number | null;
+  lastDoneDate: string | null;
+  nextDueKm: number | null;
+  nextDueDate: string | null;
+  notes: string | null;
+  active: boolean;
+  vehicle: { id: string; code: string; plate: string; brand: string; model: string };
+};
+
+export type MaintenancePart = {
+  id: string;
+  name: string;
+  brand: string | null;
+  quantity: string;
+  unitPrice: string;
+  subtotal: string;
+  warrantyUntil: string | null;
+};
+
+export type MaintenanceOrder = {
+  id: string;
+  type: MaintenanceType;
+  status: MaintenanceStatus;
+  title: string;
+  diagnosis: string | null;
+  workDone: string | null;
+  serviceDate: string;
+  completedOn: string | null;
+  odometerKm: number | null;
+  laborCost: string;
+  partsTotal: string;
+  totalCost: string;
+  notes: string | null;
+  movementId: string | null;
+  vehicle: { id: string; code: string; plate: string; brand: string; model: string };
+  workshop: { id: string; name: string; kind: WorkshopKind } | null;
+  plan: { id: string; name: string; intervalKm: number | null; intervalDays: number | null } | null;
+  parts: MaintenancePart[];
+};
+
+export type MaintenanceAlert = {
+  planId: string;
+  planName: string;
+  vehicle: { id: string; code: string; plate: string; brand: string; model: string };
+  currentKm: number | null;
+  nextDueKm: number | null;
+  remainingKm: number | null;
+  nextDueDate: string | null;
+  estimatedDueDate: string | null;
+  remainingDays: number | null;
+  avgKmPerDay: number | null;
+  severity: 'OVERDUE' | 'DUE_SOON' | 'OK';
+};
+
+export const workshopKindLabels: Record<WorkshopKind, string> = {
+  WORKSHOP: 'Taller',
+  MECHANIC: 'Mecánico',
+  DEALERSHIP: 'Concesionario',
+};
+
+export const maintenanceTypeLabels: Record<MaintenanceType, string> = {
+  PREVENTIVE: 'Preventivo',
+  CORRECTIVE: 'Correctivo',
+};
+
+export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
+  SCHEDULED: 'Programado',
+  IN_PROGRESS: 'En taller',
+  COMPLETED: 'Completado',
+  CANCELLED: 'Cancelado',
+};
+
+export const maintenanceApi = {
+  alerts: () => authenticatedRequest<{ data: MaintenanceAlert[] }>('/maintenance/alerts'),
+  workshops: (includeInactive = false) =>
+    authenticatedRequest<{ data: Workshop[] }>(`/maintenance/workshops?includeInactive=${includeInactive}`),
+  createWorkshop: (body: Record<string, unknown>) =>
+    authenticatedRequest<Workshop>('/maintenance/workshops', { method: 'POST', body }),
+  updateWorkshop: (id: string, body: Record<string, unknown>) =>
+    authenticatedRequest<Workshop>(`/maintenance/workshops/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  plans: (includeInactive = false) =>
+    authenticatedRequest<{ data: MaintenancePlan[] }>(`/maintenance/plans?includeInactive=${includeInactive}`),
+  createPlan: (body: Record<string, unknown>) =>
+    authenticatedRequest<MaintenancePlan>('/maintenance/plans', { method: 'POST', body }),
+  updatePlan: (id: string, body: Record<string, unknown>) =>
+    authenticatedRequest<MaintenancePlan>(`/maintenance/plans/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  orders: () => authenticatedRequest<{ data: MaintenanceOrder[] }>('/maintenance/orders'),
+  createOrder: (body: Record<string, unknown>) =>
+    authenticatedRequest<MaintenanceOrder>('/maintenance/orders', { method: 'POST', body }),
+  completeOrder: (
+    id: string,
+    body: {
+      completedOn: string;
+      odometerKm?: number | null;
+      workDone?: string | null;
+      laborCost?: string;
+      paid: boolean;
+      paymentMethodId?: string | null;
+      fundingSource: FundingSource;
+      relatedUserId?: string | null;
+      reference?: string | null;
+    },
+  ) => authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(id)}/complete`, { method: 'POST', body }),
+};

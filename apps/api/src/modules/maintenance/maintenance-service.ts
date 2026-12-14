@@ -1,0 +1,586 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { Prisma } from '../../generated/prisma/client.js';
+import type { PrismaClient } from '../../generated/prisma/client.js';
+import { hasTenantPermission } from '../auth/auth-repository.js';
+import type { Actor } from '../auth/auth-service.js';
+import { vehiclePermissions } from '../vehicles/vehicle-input.js';
+import type {
+  CompleteOrderInput,
+  CreateOrderInput,
+  CreatePlanInput,
+  CreateWorkshopInput,
+  UpdateOrderInput,
+  UpdatePlanInput,
+  UpdateWorkshopInput,
+} from './maintenance-input.js';
+
+export class MaintenanceError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+const forbidden = () => new MaintenanceError(403, 'FORBIDDEN', 'Tu rol no tiene este permiso.');
+const notFound = (message: string) => new MaintenanceError(404, 'NOT_FOUND', message);
+const invalid = (message: string) => new MaintenanceError(400, 'INVALID_REQUEST', message);
+
+const dateOnly = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function todayUtcDate(): Date {
+  const iso = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/La_Paz',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
+const orderInclude = {
+  vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
+  workshop: { select: { id: true, name: true, kind: true } },
+  plan: { select: { id: true, name: true, intervalKm: true, intervalDays: true } },
+  parts: { orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.MaintenanceOrderInclude;
+
+type OrderRow = Prisma.MaintenanceOrderGetPayload<{ include: typeof orderInclude }>;
+
+function orderJson(row: OrderRow) {
+  const partsTotal = row.parts.reduce((acc, part) => acc.plus(part.subtotal), new Prisma.Decimal(0));
+  const totalCost = row.laborCost.plus(partsTotal).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return {
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    title: row.title,
+    diagnosis: row.diagnosis,
+    workDone: row.workDone,
+    serviceDate: dateOnly(row.serviceDate)!,
+    completedOn: dateOnly(row.completedOn),
+    odometerKm: row.odometerKm,
+    laborCost: row.laborCost.toFixed(2),
+    partsTotal: partsTotal.toFixed(2),
+    totalCost: totalCost.toFixed(2),
+    notes: row.notes,
+    movementId: row.movementId,
+    vehicle: row.vehicle,
+    workshop: row.workshop,
+    plan: row.plan,
+    parts: row.parts.map((part) => ({
+      id: part.id,
+      name: part.name,
+      brand: part.brand,
+      quantity: part.quantity.toFixed(4),
+      unitPrice: part.unitPrice.toFixed(4),
+      subtotal: part.subtotal.toFixed(2),
+      warrantyUntil: dateOnly(part.warrantyUntil),
+    })),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function createMaintenanceService(db: PrismaClient) {
+  async function requireRead(actor: Actor) {
+    if (!await hasTenantPermission(db, actor, vehiclePermissions.readAll)) throw forbidden();
+  }
+  async function requireManage(tx: Prisma.TransactionClient, actor: Actor) {
+    if (!await hasTenantPermission(tx, actor, vehiclePermissions.manage)) throw forbidden();
+  }
+
+  return {
+    async listWorkshops(actor: Actor, includeInactive = false) {
+      await requireRead(actor);
+      return db.workshop.findMany({
+        where: { companyId: actor.companyId, ...(includeInactive ? {} : { active: true }) },
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+        take: 100,
+      });
+    },
+
+    async createWorkshop(actor: Actor, input: CreateWorkshopInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const row = await tx.workshop.create({
+          data: {
+            companyId: actor.companyId,
+            name: input.name,
+            kind: input.kind,
+            specialty: input.specialty ?? null,
+            phone: input.phone ?? null,
+            address: input.address ?? null,
+            notes: input.notes ?? null,
+            active: input.active,
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'WORKSHOP_CREATED', entityType: 'workshop', entityId: row.id, requestId },
+        });
+        return row;
+      });
+    },
+
+    async updateWorkshop(actor: Actor, id: string, input: UpdateWorkshopInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.workshop.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Taller o mecánico no encontrado.');
+        const row = await tx.workshop.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.kind !== undefined ? { kind: input.kind } : {}),
+            ...(input.specialty !== undefined ? { specialty: input.specialty } : {}),
+            ...(input.phone !== undefined ? { phone: input.phone } : {}),
+            ...(input.address !== undefined ? { address: input.address } : {}),
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            ...(input.active !== undefined ? { active: input.active } : {}),
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'WORKSHOP_UPDATED', entityType: 'workshop', entityId: row.id, requestId },
+        });
+        return row;
+      });
+    },
+
+    async listPlans(actor: Actor, vehicleId?: string, includeInactive = false) {
+      await requireRead(actor);
+      const rows = await db.maintenancePlan.findMany({
+        where: {
+          companyId: actor.companyId,
+          ...(vehicleId ? { vehicleId } : {}),
+          ...(includeInactive ? {} : { active: true }),
+        },
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+        take: 200,
+        include: {
+          vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
+        },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        intervalKm: row.intervalKm,
+        intervalDays: row.intervalDays,
+        lastDoneKm: row.lastDoneKm,
+        lastDoneDate: dateOnly(row.lastDoneDate),
+        nextDueKm: row.nextDueKm,
+        nextDueDate: dateOnly(row.nextDueDate),
+        notes: row.notes,
+        active: row.active,
+        vehicle: row.vehicle,
+      }));
+    },
+
+    async createPlan(actor: Actor, input: CreatePlanInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const vehicle = await tx.vehicle.findUnique({
+          where: { companyId_id: { companyId: actor.companyId, id: input.vehicleId } },
+          select: { id: true },
+        });
+        if (!vehicle) throw invalid('Vehículo no encontrado.');
+
+        const nextDueKm = input.nextDueKm ?? (
+          input.lastDoneKm != null && input.intervalKm != null ? input.lastDoneKm + input.intervalKm : null
+        );
+        const nextDueDate = input.nextDueDate ?? (
+          input.lastDoneDate != null && input.intervalDays != null ? addDays(input.lastDoneDate, input.intervalDays) : null
+        );
+
+        const row = await tx.maintenancePlan.create({
+          data: {
+            companyId: actor.companyId,
+            vehicleId: input.vehicleId,
+            name: input.name,
+            intervalKm: input.intervalKm ?? null,
+            intervalDays: input.intervalDays ?? null,
+            lastDoneKm: input.lastDoneKm ?? null,
+            lastDoneDate: input.lastDoneDate ?? null,
+            nextDueKm,
+            nextDueDate,
+            notes: input.notes ?? null,
+            active: input.active,
+          },
+          include: { vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } } },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_PLAN_CREATED', entityType: 'maintenance-plan', entityId: row.id, requestId },
+        });
+        return {
+          ...row,
+          lastDoneDate: dateOnly(row.lastDoneDate),
+          nextDueDate: dateOnly(row.nextDueDate),
+        };
+      });
+    },
+
+    async updatePlan(actor: Actor, id: string, input: UpdatePlanInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenancePlan.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Plan preventivo no encontrado.');
+
+        const intervalKm = input.intervalKm !== undefined ? input.intervalKm : existing.intervalKm;
+        const intervalDays = input.intervalDays !== undefined ? input.intervalDays : existing.intervalDays;
+        const lastDoneKm = input.lastDoneKm !== undefined ? input.lastDoneKm : existing.lastDoneKm;
+        const lastDoneDate = input.lastDoneDate !== undefined ? input.lastDoneDate : existing.lastDoneDate;
+        const nextDueKm = input.nextDueKm !== undefined
+          ? input.nextDueKm
+          : (lastDoneKm != null && intervalKm != null ? lastDoneKm + intervalKm : existing.nextDueKm);
+        const nextDueDate = input.nextDueDate !== undefined
+          ? input.nextDueDate
+          : (lastDoneDate != null && intervalDays != null ? addDays(lastDoneDate, intervalDays) : existing.nextDueDate);
+
+        const row = await tx.maintenancePlan.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            intervalKm,
+            intervalDays,
+            lastDoneKm,
+            lastDoneDate,
+            nextDueKm,
+            nextDueDate,
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+            ...(input.active !== undefined ? { active: input.active } : {}),
+          },
+          include: { vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } } },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_PLAN_UPDATED', entityType: 'maintenance-plan', entityId: row.id, requestId },
+        });
+        return {
+          ...row,
+          lastDoneDate: dateOnly(row.lastDoneDate),
+          nextDueDate: dateOnly(row.nextDueDate),
+        };
+      });
+    },
+
+    async listOrders(actor: Actor, filters: { vehicleId?: string; status?: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; type?: 'PREVENTIVE' | 'CORRECTIVE' }) {
+      await requireRead(actor);
+      const rows = await db.maintenanceOrder.findMany({
+        where: {
+          companyId: actor.companyId,
+          ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
+          ...(filters.type ? { type: filters.type } : {}),
+        },
+        orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }],
+        take: 100,
+        include: orderInclude,
+      });
+      return rows.map(orderJson);
+    },
+
+    async createOrder(actor: Actor, input: CreateOrderInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const vehicle = await tx.vehicle.findUnique({ where: { companyId_id: { companyId: actor.companyId, id: input.vehicleId } }, select: { id: true } });
+        if (!vehicle) throw invalid('Vehículo no encontrado.');
+        if (input.workshopId) {
+          const workshop = await tx.workshop.findUnique({ where: { companyId_id: { companyId: actor.companyId, id: input.workshopId } }, select: { id: true } });
+          if (!workshop) throw invalid('Taller o mecánico no encontrado.');
+        }
+        if (input.planId) {
+          const plan = await tx.maintenancePlan.findUnique({ where: { companyId_id: { companyId: actor.companyId, id: input.planId } }, select: { id: true, vehicleId: true } });
+          if (!plan || plan.vehicleId !== input.vehicleId) throw invalid('El plan preventivo no corresponde al vehículo seleccionado.');
+        }
+
+        const row = await tx.maintenanceOrder.create({
+          data: {
+            companyId: actor.companyId,
+            vehicleId: input.vehicleId,
+            workshopId: input.workshopId ?? null,
+            planId: input.planId ?? null,
+            type: input.type,
+            status: input.status,
+            title: input.title,
+            diagnosis: input.diagnosis ?? null,
+            workDone: input.workDone ?? null,
+            serviceDate: input.serviceDate,
+            odometerKm: input.odometerKm ?? null,
+            laborCost: input.laborCost,
+            notes: input.notes ?? null,
+            createdBy: actor.userId,
+            parts: input.parts.length ? {
+              create: input.parts.map((part) => ({
+                companyId: actor.companyId,
+                name: part.name,
+                brand: part.brand ?? null,
+                quantity: part.quantity,
+                unitPrice: part.unitPrice,
+                subtotal: part.subtotal,
+                warrantyUntil: part.warrantyUntil ?? null,
+              })),
+            } : undefined,
+          },
+          include: orderInclude,
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_ORDER_CREATED', entityType: 'maintenance-order', entityId: row.id, requestId },
+        });
+        return orderJson(row);
+      });
+    },
+
+    async updateOrder(actor: Actor, id: string, input: UpdateOrderInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceOrder.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Orden de mantenimiento no encontrada.');
+        if (existing.status === 'COMPLETED') throw invalid('Una orden completada no puede modificarse.');
+
+        if (input.parts !== undefined) {
+          await tx.maintenancePart.deleteMany({ where: { companyId: actor.companyId, orderId: id } });
+          if (input.parts.length) {
+            await tx.maintenancePart.createMany({
+              data: input.parts.map((part) => ({
+                companyId: actor.companyId,
+                orderId: id,
+                name: part.name,
+                brand: part.brand ?? null,
+                quantity: part.quantity,
+                unitPrice: part.unitPrice,
+                subtotal: part.subtotal,
+                warrantyUntil: part.warrantyUntil ?? null,
+              })),
+            });
+          }
+        }
+
+        const row = await tx.maintenanceOrder.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            ...(input.workshopId !== undefined ? { workshopId: input.workshopId } : {}),
+            ...(input.planId !== undefined ? { planId: input.planId } : {}),
+            ...(input.type !== undefined ? { type: input.type } : {}),
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.diagnosis !== undefined ? { diagnosis: input.diagnosis } : {}),
+            ...(input.workDone !== undefined ? { workDone: input.workDone } : {}),
+            ...(input.serviceDate !== undefined ? { serviceDate: input.serviceDate } : {}),
+            ...(input.odometerKm !== undefined ? { odometerKm: input.odometerKm } : {}),
+            ...(input.laborCost !== undefined ? { laborCost: input.laborCost } : {}),
+            ...(input.notes !== undefined ? { notes: input.notes } : {}),
+          },
+          include: orderInclude,
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_ORDER_UPDATED', entityType: 'maintenance-order', entityId: row.id, requestId },
+        });
+        return orderJson(row);
+      });
+    },
+
+    async completeOrder(actor: Actor, id: string, input: CompleteOrderInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceOrder.findUnique({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          include: orderInclude,
+        });
+        if (!existing) throw notFound('Orden de mantenimiento no encontrada.');
+        if (existing.status === 'COMPLETED') throw invalid('Esta orden ya fue completada.');
+        if (existing.status === 'CANCELLED') throw invalid('No se puede completar una orden cancelada.');
+
+        const finalOdometerKm = input.odometerKm !== undefined ? input.odometerKm : existing.odometerKm;
+        const finalLaborCost = input.laborCost !== undefined ? input.laborCost : existing.laborCost;
+        const finalWorkDone = input.workDone !== undefined ? input.workDone : existing.workDone;
+
+        let createdMovementId: string | null = existing.movementId;
+        if (input.paid && !createdMovementId) {
+          const partsTotal = existing.parts.reduce((acc, part) => acc.plus(part.subtotal), new Prisma.Decimal(0));
+          const totalAmount = finalLaborCost.plus(partsTotal).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+          if (totalAmount.lte(0)) {
+            throw invalid('Para registrar el pago en Egresos, el costo total (mano de obra + repuestos) debe ser mayor a 0.');
+          }
+          const paymentMethod = await tx.paymentMethod.findFirst({
+            where: { companyId: actor.companyId, id: input.paymentMethodId!, active: true },
+            select: { id: true },
+          });
+          if (!paymentMethod) throw invalid('Selecciona un método de pago activo.');
+
+          if (input.relatedUserId) {
+            const member = await tx.companyUser.findFirst({
+              where: { companyId: actor.companyId, userId: input.relatedUserId, active: true, user: { active: true } },
+              select: { id: true },
+            });
+            if (!member) throw invalid('Selecciona un usuario activo de tu empresa.');
+          }
+
+          const category = await tx.financialCategory.findFirst({
+            where: { companyId: actor.companyId, type: 'EXPENSE', active: true, name: 'Mantenimiento' },
+            select: { id: true },
+          }) ?? await tx.financialCategory.findFirst({
+            where: { companyId: actor.companyId, type: 'EXPENSE', kind: 'GENERAL', active: true },
+            select: { id: true },
+          });
+          if (!category) throw invalid('No hay una categoría de egreso activa para registrar el mantenimiento.');
+
+          const movementId = randomUUID();
+          const creationHash = createHash('sha256').update(`maintenance:${id}:${movementId}`).digest('hex');
+          const workshopSuffix = existing.workshop ? ` · ${existing.workshop.name}` : '';
+          await tx.financialMovement.create({
+            data: {
+              id: movementId,
+              companyId: actor.companyId,
+              type: 'EXPENSE',
+              vehicleId: existing.vehicleId,
+              categoryId: category.id,
+              paymentMethodId: paymentMethod.id,
+              relatedUserId: input.relatedUserId ?? null,
+              fundingSource: input.fundingSource,
+              amount: totalAmount,
+              description: `${existing.title}${workshopSuffix}`,
+              reference: input.reference ?? `MANT-${id.slice(0, 8).toUpperCase()}`,
+              operationDate: input.completedOn,
+              createdBy: actor.userId,
+              creationHash,
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              companyId: actor.companyId,
+              actorId: actor.userId,
+              action: 'MOVEMENT_CREATED',
+              entityType: 'financial-movement',
+              entityId: movementId,
+              requestId,
+              reason: `Pago automático desde orden de mantenimiento ${id}`,
+            },
+          });
+          createdMovementId = movementId;
+        }
+
+        if (existing.planId && existing.plan) {
+          const nextDueKm = finalOdometerKm != null && existing.plan.intervalKm != null
+            ? finalOdometerKm + existing.plan.intervalKm
+            : undefined;
+          const nextDueDate = existing.plan.intervalDays != null
+            ? addDays(input.completedOn, existing.plan.intervalDays)
+            : undefined;
+          await tx.maintenancePlan.update({
+            where: { companyId_id: { companyId: actor.companyId, id: existing.planId } },
+            data: {
+              ...(finalOdometerKm != null ? { lastDoneKm: finalOdometerKm } : {}),
+              lastDoneDate: input.completedOn,
+              ...(nextDueKm !== undefined ? { nextDueKm } : {}),
+              ...(nextDueDate !== undefined ? { nextDueDate } : {}),
+            },
+          });
+        }
+
+        const updated = await tx.maintenanceOrder.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            status: 'COMPLETED',
+            completedOn: input.completedOn,
+            odometerKm: finalOdometerKm,
+            laborCost: finalLaborCost,
+            workDone: finalWorkDone,
+            movementId: createdMovementId,
+          },
+          include: orderInclude,
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_ORDER_COMPLETED', entityType: 'maintenance-order', entityId: id, requestId },
+        });
+        return orderJson(updated);
+      });
+    },
+
+    async listAlerts(actor: Actor) {
+      await requireRead(actor);
+      const plans = await db.maintenancePlan.findMany({
+        where: { companyId: actor.companyId, active: true },
+        include: {
+          vehicle: {
+            select: {
+              id: true,
+              code: true,
+              plate: true,
+              brand: true,
+              model: true,
+              odometer: {
+                where: { voidedAt: null },
+                orderBy: { occurredAt: 'desc' },
+                take: 5,
+                select: { km: true, occurredAt: true },
+              },
+            },
+          },
+        },
+      });
+
+      const today = todayUtcDate();
+      const alerts = plans.map((plan) => {
+        const readings = plan.vehicle.odometer;
+        const currentKm = readings[0]?.km ?? null;
+        let avgKmPerDay: number | null = null;
+        if (readings.length >= 2) {
+          const newest = readings[0];
+          const oldest = readings[readings.length - 1];
+          const daysSpan = (newest.occurredAt.getTime() - oldest.occurredAt.getTime()) / (24 * 60 * 60 * 1000);
+          const kmSpan = newest.km - oldest.km;
+          if (daysSpan >= 1 && kmSpan > 0) {
+            avgKmPerDay = Math.round((kmSpan / daysSpan) * 10) / 10;
+          }
+        }
+
+        const remainingKm = plan.nextDueKm != null && currentKm != null ? plan.nextDueKm - currentKm : null;
+        let estimatedDueDate: string | null = dateOnly(plan.nextDueDate);
+        if (remainingKm != null && remainingKm > 0 && avgKmPerDay && avgKmPerDay > 0) {
+          const estDays = Math.ceil(remainingKm / avgKmPerDay);
+          const kmDate = addDays(today, estDays);
+          if (!plan.nextDueDate || kmDate < plan.nextDueDate) {
+            estimatedDueDate = dateOnly(kmDate);
+          }
+        }
+
+        const remainingDays = estimatedDueDate
+          ? Math.ceil((new Date(`${estimatedDueDate}T00:00:00.000Z`).getTime() - today.getTime()) / (24 * 60 * 60 * 1000))
+          : null;
+
+        let severity: 'OVERDUE' | 'DUE_SOON' | 'OK' = 'OK';
+        if ((remainingKm != null && remainingKm <= 0) || (remainingDays != null && remainingDays <= 0)) {
+          severity = 'OVERDUE';
+        } else if ((remainingKm != null && remainingKm <= 500) || (remainingDays != null && remainingDays <= 15)) {
+          severity = 'DUE_SOON';
+        }
+
+        return {
+          planId: plan.id,
+          planName: plan.name,
+          vehicle: {
+            id: plan.vehicle.id,
+            code: plan.vehicle.code,
+            plate: plan.vehicle.plate,
+            brand: plan.vehicle.brand,
+            model: plan.vehicle.model,
+          },
+          currentKm,
+          nextDueKm: plan.nextDueKm,
+          remainingKm,
+          nextDueDate: dateOnly(plan.nextDueDate),
+          estimatedDueDate,
+          remainingDays,
+          avgKmPerDay,
+          severity,
+        };
+      });
+
+      const rank = { OVERDUE: 0, DUE_SOON: 1, OK: 2 };
+      return alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
+    },
+  };
+}
+
+export type MaintenanceService = ReturnType<typeof createMaintenanceService>;
