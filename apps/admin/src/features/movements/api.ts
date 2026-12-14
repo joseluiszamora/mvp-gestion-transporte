@@ -11,7 +11,7 @@ export type FuelDetail = {
   fuelType: { id: string; name: string; unit: { id: string; code: string; name: string } };
   quantity: string;
   unitPrice: string;
-  odometerKm: number;
+  odometerKm: number | null;
   fullTank: boolean;
   station: string | null;
 };
@@ -19,7 +19,7 @@ export type FuelInput = {
   fuelTypeId: string;
   quantity: string;
   unitPrice: string;
-  odometerKm: number;
+  odometerKm: number | null;
   fullTank: boolean;
   station: string | null;
 };

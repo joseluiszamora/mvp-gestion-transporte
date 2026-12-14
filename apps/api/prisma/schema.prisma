@@ -428,7 +428,7 @@ model FuelRecord {
   fuelTypeId String   @map("fuel_type_id") @db.Uuid
   quantity   Decimal  @db.Decimal(14, 4)
   unitPrice  Decimal  @map("unit_price") @db.Decimal(14, 4)
-  odometerKm Int      @map("odometer_km")
+  odometerKm Int?     @map("odometer_km")
   fullTank   Boolean  @default(false) @map("full_tank")
   station    String?
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -170,7 +170,7 @@ function creationHash(input: CreateMovement) {
       fuelTypeId: input.fuel.fuelTypeId,
       quantity: input.fuel.quantity.toFixed(4),
       unitPrice: input.fuel.unitPrice.toFixed(4),
-      odometerKm: input.fuel.odometerKm,
+      odometerKm: input.fuel.odometerKm ?? null,
       fullTank: input.fuel.fullTank,
       station: input.fuel.station ?? null,
     };
@@ -507,7 +507,7 @@ async function createInTransaction(
   await checkIncomeRules(tx, actor, input);
 
   let odometerTime: Date | undefined;
-  if (input.fuel && input.vehicleId) {
+  if (input.fuel && input.vehicleId && input.fuel.odometerKm != null) {
     odometerTime = await resolveFuelOdometerTime(
       tx,
       actor.companyId,
@@ -549,7 +549,7 @@ async function createInTransaction(
         fuelTypeId: input.fuel.fuelTypeId,
         quantity: input.fuel.quantity,
         unitPrice: input.fuel.unitPrice,
-        odometerKm: input.fuel.odometerKm,
+        odometerKm: input.fuel.odometerKm ?? null,
         fullTank: input.fuel.fullTank,
         station: input.fuel.station ?? null,
       },
@@ -574,7 +574,7 @@ async function createInTransaction(
     });
   }
 
-  if (input.fuel && input.vehicleId && odometerTime) {
+  if (input.fuel && input.vehicleId && input.fuel.odometerKm != null && odometerTime) {
     await tx.vehicleOdometerLog.create({
       data: {
         companyId: actor.companyId,
@@ -713,7 +713,7 @@ async function updateInTransaction(
   });
 
   let nextOdometerTime: Date | undefined;
-  if (candidate.fuel && candidate.vehicleId) {
+  if (candidate.fuel && candidate.vehicleId && candidate.fuel.odometerKm != null) {
     nextOdometerTime = await resolveFuelOdometerTime(
       tx,
       actor.companyId,
@@ -749,7 +749,7 @@ async function updateInTransaction(
     },
   });
 
-  if (candidate.fuel && candidate.vehicleId && nextOdometerTime) {
+  if (candidate.fuel && candidate.vehicleId) {
     await tx.fuelRecord.upsert({
       where: { companyId_movementId: { companyId: actor.companyId, movementId: id } },
       create: {
@@ -758,7 +758,7 @@ async function updateInTransaction(
         fuelTypeId: candidate.fuel.fuelTypeId,
         quantity: candidate.fuel.quantity,
         unitPrice: candidate.fuel.unitPrice,
-        odometerKm: candidate.fuel.odometerKm,
+        odometerKm: candidate.fuel.odometerKm ?? null,
         fullTank: candidate.fuel.fullTank,
         station: candidate.fuel.station ?? null,
       },
@@ -766,34 +766,42 @@ async function updateInTransaction(
         fuelTypeId: candidate.fuel.fuelTypeId,
         quantity: candidate.fuel.quantity,
         unitPrice: candidate.fuel.unitPrice,
-        odometerKm: candidate.fuel.odometerKm,
+        odometerKm: candidate.fuel.odometerKm ?? null,
         fullTank: candidate.fuel.fullTank,
         station: candidate.fuel.station ?? null,
       },
     });
-    const odometerChanged = !activeOdometer ||
-      activeOdometer.vehicleId !== candidate.vehicleId ||
-      activeOdometer.km !== candidate.fuel.odometerKm ||
-      activeOdometer.occurredAt.getTime() !== nextOdometerTime.getTime();
-    if (odometerChanged) {
-      if (activeOdometer) {
-        await tx.vehicleOdometerLog.update({
-          where: { id: activeOdometer.id },
-          data: { voidedAt: now },
+    if (candidate.fuel.odometerKm != null && nextOdometerTime) {
+      const odometerChanged = !activeOdometer ||
+        activeOdometer.vehicleId !== candidate.vehicleId ||
+        activeOdometer.km !== candidate.fuel.odometerKm ||
+        activeOdometer.occurredAt.getTime() !== nextOdometerTime.getTime();
+      if (odometerChanged) {
+        if (activeOdometer) {
+          await tx.vehicleOdometerLog.update({
+            where: { id: activeOdometer.id },
+            data: { voidedAt: now },
+          });
+          affectedVehicles.add(activeOdometer.vehicleId);
+        }
+        await tx.vehicleOdometerLog.create({
+          data: {
+            companyId: actor.companyId,
+            vehicleId: candidate.vehicleId,
+            km: candidate.fuel.odometerKm,
+            occurredAt: nextOdometerTime,
+            createdBy: actor.userId,
+            sourceMovementId: id,
+          },
         });
-        affectedVehicles.add(activeOdometer.vehicleId);
+        affectedVehicles.add(candidate.vehicleId);
       }
-      await tx.vehicleOdometerLog.create({
-        data: {
-          companyId: actor.companyId,
-          vehicleId: candidate.vehicleId,
-          km: candidate.fuel.odometerKm,
-          occurredAt: nextOdometerTime,
-          createdBy: actor.userId,
-          sourceMovementId: id,
-        },
+    } else if (activeOdometer) {
+      await tx.vehicleOdometerLog.update({
+        where: { id: activeOdometer.id },
+        data: { voidedAt: now },
       });
-      affectedVehicles.add(candidate.vehicleId);
+      affectedVehicles.add(activeOdometer.vehicleId);
     }
   } else {
     if (previous.fuelRecord) {
@@ -1001,7 +1009,7 @@ export function createMovementService(db: PrismaClient) {
             orderBy: { occurredAt: 'desc' },
             select: { km: true },
           });
-          if (prior && row.fuelRecord.odometerKm > prior.km) {
+          if (prior && row.fuelRecord.odometerKm != null && row.fuelRecord.odometerKm > prior.km) {
             distanceKm = row.fuelRecord.odometerKm - prior.km;
             if (!dualFuel) {
               costPerKm = row.amount.div(distanceKm).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toFixed(4);

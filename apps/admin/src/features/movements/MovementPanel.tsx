@@ -215,7 +215,7 @@ function MovementEditor({
   const [fuelTypeId, setFuelTypeId] = useState(defaults.fuel?.fuelTypeId ?? '');
   const [fuelQuantity, setFuelQuantity] = useState(defaults.fuel?.quantity ?? '');
   const [fuelUnitPrice, setFuelUnitPrice] = useState(defaults.fuel?.unitPrice ?? '');
-  const [fuelOdometerKm, setFuelOdometerKm] = useState(defaults.fuel ? String(defaults.fuel.odometerKm) : '');
+  const [fuelOdometerKm, setFuelOdometerKm] = useState(defaults.fuel?.odometerKm != null ? String(defaults.fuel.odometerKm) : '');
   const [fuelFullTank, setFuelFullTank] = useState(defaults.fuel?.fullTank ?? false);
   const [fuelStation, setFuelStation] = useState(defaults.fuel?.station ?? '');
   const [partItems, setPartItems] = useState<DraftPartItem[]>(() => (
@@ -293,12 +293,13 @@ function MovementEditor({
       const quantity = normalizeDecimal4(fuelQuantity);
       const unitPrice = normalizeDecimal4(fuelUnitPrice);
       const total = calculateFuelTotal(fuelQuantity, fuelUnitPrice);
-      const km = Number(fuelOdometerKm.trim());
+      const kmRaw = fuelOdometerKm.trim();
+      const km = kmRaw ? Number(kmRaw) : null;
       if (!quantity || !unitPrice || !total) {
-        setError('Ingresa cantidad y precio unitario mayores que cero con hasta 4 decimales.');
+        setError('Ingresa una cantidad mayor que cero y verifica que el combustible tenga precio configurado en Catálogos.');
         return;
       }
-      if (!Number.isInteger(km) || km < 0) {
+      if (km !== null && (!Number.isInteger(km) || km < 0)) {
         setError('Ingresa un kilometraje entero mayor o igual a cero.');
         return;
       }
@@ -492,9 +493,9 @@ function MovementEditor({
                 value={fuelQuantity} onChange={(event) => setFuelQuantity(event.target.value)} required maxLength={15} />
               <span className="finance-hint">Hasta cuatro decimales.</span>
             </label>
-            <label>Kilometraje (km)
-              <input name="fuelOdometerKm" type="number" min={0} step={1} placeholder="0"
-                value={fuelOdometerKm} onChange={(event) => setFuelOdometerKm(event.target.value)} required />
+            <label>Kilometraje (km) (opcional)
+              <input name="fuelOdometerKm" type="number" min={0} step={1} placeholder="Opcional"
+                value={fuelOdometerKm} onChange={(event) => setFuelOdometerKm(event.target.value)} />
               {selectedVehicle?.latestOdometer && (
                 <span className="finance-hint">Última lectura: {selectedVehicle.latestOdometer.km} km.</span>
               )}

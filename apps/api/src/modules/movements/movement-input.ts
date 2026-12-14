@@ -57,7 +57,7 @@ export const fuelInput = z.strictObject({
   fuelTypeId: uuid,
   quantity: positiveDecimal4,
   unitPrice: positiveDecimal4,
-  odometerKm: z.number().int().min(0).max(2_000_000_000),
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   fullTank: z.boolean().default(false),
   station: z.string().trim().min(1).max(120).nullable().optional(),
 });
