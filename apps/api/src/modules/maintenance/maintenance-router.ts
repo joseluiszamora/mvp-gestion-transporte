@@ -3,14 +3,17 @@ import { z } from 'zod';
 import { AuthError, authErrors, createManagementRouter, guardWeb, requireActor } from '../auth/auth-router.js';
 import type { AuthService } from '../auth/auth-service.js';
 import {
+  assignTemplateInput,
   completeOrderInput,
   createOrderInput,
   createPlanInput,
+  createTemplateInput,
   createWorkshopInput,
   maintenanceStatus,
   maintenanceType,
   updateOrderInput,
   updatePlanInput,
+  updateTemplateInput,
   updateWorkshopInput,
 } from './maintenance-input.js';
 import { MaintenanceError } from './maintenance-service.js';
@@ -38,8 +41,32 @@ export function createMaintenanceRouter(
   const body = json({ limit: '64kb' });
   router.use(requireActor(auth));
 
-  router.get('/alerts', async (_request, response) => {
-    response.json({ data: await service.listAlerts(response.locals.actor) });
+  router.get('/alerts', async (request, response) => {
+    const includeSuspended = request.query.includeSuspended === 'true';
+    response.json({ data: await service.listAlerts(response.locals.actor, includeSuspended) });
+  });
+
+  router.get('/templates', async (request, response) => {
+    const includeInactive = request.query.includeInactive === 'true';
+    response.json({ data: await service.listTemplates(response.locals.actor, includeInactive) });
+  });
+
+  router.post('/templates', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = createTemplateInput.parse(request.body);
+    response.status(201).json(await service.createTemplate(response.locals.actor, input, response.locals.requestId));
+  });
+
+  router.patch('/templates/:id', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = updateTemplateInput.parse(request.body);
+    response.json(await service.updateTemplate(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.post('/templates/:id/assign', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = assignTemplateInput.parse(request.body);
+    response.status(201).json(await service.assignTemplate(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.get('/workshops', async (request, response) => {

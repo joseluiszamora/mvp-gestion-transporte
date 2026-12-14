@@ -38,28 +38,68 @@ export const createPlanInput = z.strictObject({
   name: z.string().trim().min(1).max(150),
   intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
   intervalDays: z.number().int().min(1).max(3650).nullable().optional(),
+  intervalHours: z.number().int().min(1).max(100_000).nullable().optional(),
   lastDoneKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   lastDoneDate: businessDate.nullable().optional(),
+  lastDoneHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  currentHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   nextDueKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   nextDueDate: businessDate.nullable().optional(),
+  nextDueHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  specificDueDate: businessDate.nullable().optional(),
+  alertBeforeKm: z.number().int().min(0).max(100_000).default(500),
+  alertBeforeDays: z.number().int().min(0).max(365).default(15),
+  alertBeforeHours: z.number().int().min(0).max(10_000).default(50),
   notes: z.string().trim().min(1).max(1000).nullable().optional(),
   active: z.boolean().default(true),
 }).refine(
-  (value) => value.intervalKm != null || value.intervalDays != null,
-  'Define al menos un intervalo por kilometraje o por días.',
+  (value) => value.intervalKm != null || value.intervalDays != null || value.intervalHours != null || value.specificDueDate != null,
+  'Define al menos un criterio: kilometraje, días, horas de funcionamiento o fecha específica.',
 );
 
 export const updatePlanInput = z.strictObject({
   name: z.string().trim().min(1).max(150).optional(),
   intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
   intervalDays: z.number().int().min(1).max(3650).nullable().optional(),
+  intervalHours: z.number().int().min(1).max(100_000).nullable().optional(),
   lastDoneKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   lastDoneDate: businessDate.nullable().optional(),
+  lastDoneHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  currentHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   nextDueKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   nextDueDate: businessDate.nullable().optional(),
+  nextDueHours: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  specificDueDate: businessDate.nullable().optional(),
+  alertBeforeKm: z.number().int().min(0).max(100_000).optional(),
+  alertBeforeDays: z.number().int().min(0).max(365).optional(),
+  alertBeforeHours: z.number().int().min(0).max(10_000).optional(),
   notes: z.string().trim().min(1).max(1000).nullable().optional(),
   active: z.boolean().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Indica al menos un campo para actualizar.');
+
+export const createTemplateInput = z.strictObject({
+  name: z.string().trim().min(1).max(150),
+  description: z.string().trim().min(1).max(500).nullable().optional(),
+  intervalKm: z.number().int().min(100).max(1_000_000).nullable().optional(),
+  intervalDays: z.number().int().min(1).max(3650).nullable().optional(),
+  intervalHours: z.number().int().min(1).max(100_000).nullable().optional(),
+  alertBeforeKm: z.number().int().min(0).max(100_000).default(500),
+  alertBeforeDays: z.number().int().min(0).max(365).default(15),
+  alertBeforeHours: z.number().int().min(0).max(10_000).default(50),
+  active: z.boolean().default(true),
+}).refine(
+  (value) => value.intervalKm != null || value.intervalDays != null || value.intervalHours != null,
+  'La plantilla debe definir al menos un intervalo (km, días u horas).',
+);
+
+export const updateTemplateInput = createTemplateInput.partial().refine(
+  (value) => Object.keys(value).length > 0,
+  'Indica al menos un campo para actualizar.',
+);
+
+export const assignTemplateInput = z.strictObject({
+  vehicleIds: z.array(uuid).min(1).max(100),
+});
 
 export const maintenancePartInput = z.strictObject({
   name: z.string().trim().min(1).max(160),
@@ -130,6 +170,9 @@ export type CreateWorkshopInput = z.output<typeof createWorkshopInput>;
 export type UpdateWorkshopInput = z.output<typeof updateWorkshopInput>;
 export type CreatePlanInput = z.output<typeof createPlanInput>;
 export type UpdatePlanInput = z.output<typeof updatePlanInput>;
+export type CreateTemplateInput = z.output<typeof createTemplateInput>;
+export type UpdateTemplateInput = z.output<typeof updateTemplateInput>;
+export type AssignTemplateInput = z.output<typeof assignTemplateInput>;
 export type CreateOrderInput = z.output<typeof createOrderInput>;
 export type UpdateOrderInput = z.output<typeof updateOrderInput>;
 export type CompleteOrderInput = z.output<typeof completeOrderInput>;

@@ -3,9 +3,14 @@ import type { FormEvent } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  CopyPlus,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
   Plus,
   Trash2,
   Wrench,
@@ -27,20 +32,32 @@ import type { FundingSource } from '../movements/api';
 import { vehicleApi } from '../vehicles/api';
 import type { Vehicle } from '../vehicles/api';
 import {
+  alertSeverityLabels,
   maintenanceApi,
   maintenanceStatusLabels,
   maintenanceTypeLabels,
   workshopKindLabels,
 } from './api';
 import type {
+  AlertSeverity,
   MaintenanceAlert,
   MaintenanceOrder,
   MaintenancePlan,
+  MaintenanceTemplate,
   Workshop,
   WorkshopKind,
 } from './api';
+import { MaintenanceCalendar } from './MaintenanceCalendar';
 
-type TabId = 'alerts' | 'orders' | 'plans' | 'workshops';
+type TabId = 'alerts' | 'orders' | 'plans' | 'calendar' | 'workshops';
+
+function alertBadgeVariant(severity: AlertSeverity): 'destructive' | 'warning' | 'success' | 'secondary' | 'outline' {
+  if (severity === 'OVERDUE') return 'destructive';
+  if (severity === 'DUE_SOON') return 'warning';
+  if (severity === 'OK') return 'success';
+  if (severity === 'IN_PROGRESS' || severity === 'SCHEDULED') return 'secondary';
+  return 'outline';
+}
 type DraftPart = { key: string; name: string; brand: string; quantity: string; unitPrice: string; warrantyUntil: string };
 
 const kmFormat = new Intl.NumberFormat('es-BO');
@@ -65,7 +82,12 @@ export function MaintenancePanel({
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
   const [orders, setOrders] = useState<MaintenanceOrder[]>([]);
   const [plans, setPlans] = useState<MaintenancePlan[]>([]);
+  const [templates, setTemplates] = useState<MaintenanceTemplate[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [includeSuspended, setIncludeSuspended] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<MaintenancePlan | null>(null);
+  const [showTemplateForm, setShowTemplateForm] = useState(false);
+  const [assigningTemplate, setAssigningTemplate] = useState<MaintenanceTemplate | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [categories, setCategories] = useState<Entry[]>([]);
   const [maintenanceTypes, setMaintenanceTypes] = useState<Entry[]>([]);
@@ -93,14 +115,15 @@ export function MaintenancePanel({
     }
   }, [onExpired]);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (withSuspended = includeSuspended) => {
     setBusy(true);
     setError('');
     try {
-      const [a, o, p, w, v, cats, u] = await Promise.all([
-        maintenanceApi.alerts(),
+      const [a, o, p, t, w, v, cats, u] = await Promise.all([
+        maintenanceApi.alerts(withSuspended),
         maintenanceApi.orders(),
-        maintenanceApi.plans(),
+        maintenanceApi.plans(true),
+        maintenanceApi.templates(),
         maintenanceApi.workshops(),
         vehicleApi.list(),
         catalogApi.options(),
@@ -109,6 +132,7 @@ export function MaintenancePanel({
       setAlerts(a.data);
       setOrders(o.data);
       setPlans(p.data);
+      setTemplates(t.data);
       setWorkshops(w.data);
       setVehicles(v.data);
       setCategories(cats.catalogs['maintenance-categories'] ?? []);
@@ -120,7 +144,7 @@ export function MaintenancePanel({
     } finally {
       setBusy(false);
     }
-  }, [fail]);
+  }, [fail, includeSuspended]);
 
   useEffect(() => {
     void loadAll();
@@ -154,25 +178,109 @@ export function MaintenancePanel({
   async function submitPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const intervalKm = String(form.get('intervalKm') ?? '').trim();
-    const intervalDays = String(form.get('intervalDays') ?? '').trim();
-    const lastDoneKm = String(form.get('lastDoneKm') ?? '').trim();
-    const lastDoneDate = String(form.get('lastDoneDate') ?? '').trim();
+    const num = (key: string) => {
+      const raw = String(form.get(key) ?? '').trim();
+      return raw ? Number(raw) : null;
+    };
+    const str = (key: string) => String(form.get(key) ?? '').trim() || null;
+    const payload = {
+      name: String(form.get('name') ?? '').trim(),
+      intervalKm: num('intervalKm'),
+      intervalDays: num('intervalDays'),
+      intervalHours: num('intervalHours'),
+      lastDoneKm: num('lastDoneKm'),
+      lastDoneDate: str('lastDoneDate'),
+      lastDoneHours: num('lastDoneHours'),
+      currentHours: num('currentHours'),
+      specificDueDate: str('specificDueDate'),
+      alertBeforeKm: num('alertBeforeKm') ?? 500,
+      alertBeforeDays: num('alertBeforeDays') ?? 15,
+      alertBeforeHours: num('alertBeforeHours') ?? 50,
+      notes: str('notes'),
+    };
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      await maintenanceApi.createPlan({
-        vehicleId: String(form.get('vehicleId') ?? ''),
+      if (editingPlan) {
+        await maintenanceApi.updatePlan(editingPlan.id, payload);
+        setEditingPlan(null);
+        setMessage('Plan preventivo actualizado.');
+      } else {
+        await maintenanceApi.createPlan({ ...payload, vehicleId: String(form.get('vehicleId') ?? '') });
+        setShowPlanForm(false);
+        setMessage('Plan preventivo creado con cálculo automático del próximo mantenimiento.');
+      }
+      await loadAll();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePlanActive(plan: MaintenancePlan) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await maintenanceApi.updatePlan(plan.id, { active: !plan.active });
+      setMessage(plan.active ? `Plan "${plan.name}" suspendido (historial conservado).` : `Plan "${plan.name}" reactivado.`);
+      await loadAll();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const num = (key: string) => {
+      const raw = String(form.get(key) ?? '').trim();
+      return raw ? Number(raw) : null;
+    };
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await maintenanceApi.createTemplate({
         name: String(form.get('name') ?? '').trim(),
-        intervalKm: intervalKm ? Number(intervalKm) : null,
-        intervalDays: intervalDays ? Number(intervalDays) : null,
-        lastDoneKm: lastDoneKm ? Number(lastDoneKm) : null,
-        lastDoneDate: lastDoneDate || null,
-        notes: String(form.get('notes') ?? '').trim() || null,
+        description: String(form.get('description') ?? '').trim() || null,
+        intervalKm: num('intervalKm'),
+        intervalDays: num('intervalDays'),
+        intervalHours: num('intervalHours'),
+        alertBeforeKm: num('alertBeforeKm') ?? 500,
+        alertBeforeDays: num('alertBeforeDays') ?? 15,
+        alertBeforeHours: num('alertBeforeHours') ?? 50,
       });
-      setShowPlanForm(false);
-      setMessage('Plan preventivo creado con cálculo automático del próximo mantenimiento.');
+      setShowTemplateForm(false);
+      setMessage('Plantilla de mantenimiento creada.');
+      await loadAll();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAssignTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assigningTemplate) return;
+    const form = new FormData(event.currentTarget);
+    const vehicleIds = form.getAll('vehicleIds').map(String).filter(Boolean);
+    if (!vehicleIds.length) {
+      setError('Selecciona al menos un vehículo para asignar la plantilla.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await maintenanceApi.assignTemplate(assigningTemplate.id, vehicleIds);
+      setAssigningTemplate(null);
+      setMessage(`Plantilla asignada a ${result.assigned} vehículo(s)${result.skipped ? ` (${result.skipped} ya tenían este plan)` : ''}.`);
       await loadAll();
     } catch (failure) {
       fail(failure);
@@ -268,7 +376,8 @@ export function MaintenancePanel({
   const tabs: { id: TabId; label: string; icon: typeof Bell; badge?: number }[] = [
     { id: 'alerts', label: 'Alertas', icon: Bell, badge: overdueCount + dueSoonCount },
     { id: 'orders', label: 'Órdenes', icon: ClipboardList, badge: openOrdersCount },
-    { id: 'plans', label: 'Planes preventivos', icon: CalendarClock },
+    { id: 'plans', label: 'Planes y plantillas', icon: CalendarClock },
+    { id: 'calendar', label: 'Calendario', icon: Calendar },
     { id: 'workshops', label: 'Talleres y mecánicos', icon: Wrench },
   ];
 
@@ -361,14 +470,28 @@ export function MaintenancePanel({
 
       {tab === 'alerts' && (
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <AlertTriangle className="size-4 text-amber-500" />
-              Alertas y estimación de próximos mantenimientos
-            </CardTitle>
-            <CardDescription>
-              Compara cada plan preventivo contra el kilometraje actual y estima fechas según el promedio diario de recorrido.
-            </CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="size-4 text-amber-500" />
+                Alertas y estimación de próximos mantenimientos
+              </CardTitle>
+              <CardDescription>
+                Estados: Vigente, Próximo, Vencido, Programado, En ejecución y Suspendido.
+              </CardDescription>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={includeSuspended}
+                onChange={(e) => {
+                  setIncludeSuspended(e.target.checked);
+                  void loadAll(e.target.checked);
+                }}
+              />
+              <span>Incluir suspendidos</span>
+            </label>
           </CardHeader>
           <CardContent>
             {alerts.length === 0 ? (
@@ -416,8 +539,8 @@ export function MaintenancePanel({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={alert.severity === 'OVERDUE' ? 'destructive' : alert.severity === 'DUE_SOON' ? 'warning' : 'success'}>
-                          {alert.severity === 'OVERDUE' ? 'Vencido' : alert.severity === 'DUE_SOON' ? 'Próximo' : 'Al día'}
+                        <Badge variant={alertBadgeVariant(alert.severity)}>
+                          {alertSeverityLabels[alert.severity]}
                         </Badge>
                       </TableCell>
                       {manage && (
@@ -753,49 +876,76 @@ export function MaintenancePanel({
       )}
 
       {tab === 'plans' && (
-        <div className="space-y-4">
-          {showPlanForm && (
+        <div className="space-y-5">
+          {(showPlanForm || editingPlan) && (
             <Card>
               <CardHeader>
-                <CardTitle>Nuevo plan preventivo</CardTitle>
-                <CardDescription>Ejemplo: Cambio de aceite cada 5 000 km (si el último fue a los 12 000 km, el próximo será a los 17 000 km).</CardDescription>
+                <CardTitle>{editingPlan ? `Editar plan · ${editingPlan.name}` : 'Nuevo plan preventivo'}</CardTitle>
+                <CardDescription>
+                  Programa por kilometraje, días, horas de funcionamiento, combinado (lo que ocurra primero) o fecha específica.
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(event) => void submitPlan(event)} aria-busy={busy}>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="pl-veh">Vehículo *</Label>
-                    <Select id="pl-veh" name="vehicleId" required>
-                      <option value="">Selecciona vehículo</option>
-                      {vehicles.map((v) => <option key={v.id} value={v.id}>{v.code} · {v.plate} ({v.brand})</option>)}
-                    </Select>
-                  </div>
+                <form key={editingPlan?.id ?? 'new-plan'} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(event) => void submitPlan(event)} aria-busy={busy}>
+                  {!editingPlan && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pl-veh">Vehículo *</Label>
+                      <Select id="pl-veh" name="vehicleId" required>
+                        <option value="">Selecciona vehículo</option>
+                        {vehicles.map((v) => <option key={v.id} value={v.id}>{v.code} · {v.plate} ({v.brand})</option>)}
+                      </Select>
+                    </div>
+                  )}
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="pl-name">Nombre del mantenimiento *</Label>
-                    <Input id="pl-name" name="name" required maxLength={150} placeholder="Ej. Cambio de aceite de motor" />
+                    <Label htmlFor="pl-name">Nombre del servicio *</Label>
+                    <Input id="pl-name" name="name" required maxLength={150} defaultValue={editingPlan?.name ?? ''} placeholder="Ej. Cambio de aceite de motor" />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="pl-ikm">Intervalo (km)</Label>
-                    <Input id="pl-ikm" name="intervalKm" type="number" min={100} placeholder="Ej. 5000" />
+                    <Input id="pl-ikm" name="intervalKm" type="number" min={100} defaultValue={editingPlan?.intervalKm ?? ''} placeholder="Ej. 5000" />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="pl-idays">Intervalo (días)</Label>
-                    <Input id="pl-idays" name="intervalDays" type="number" min={1} placeholder="Ej. 180" />
+                    <Input id="pl-idays" name="intervalDays" type="number" min={1} defaultValue={editingPlan?.intervalDays ?? ''} placeholder="Ej. 180" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pl-ihrs">Intervalo (horas)</Label>
+                    <Input id="pl-ihrs" name="intervalHours" type="number" min={1} defaultValue={editingPlan?.intervalHours ?? ''} placeholder="Ej. 250" />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="pl-lkm">Último km realizado</Label>
-                    <Input id="pl-lkm" name="lastDoneKm" type="number" min={0} placeholder="Ej. 12000" />
+                    <Input id="pl-lkm" name="lastDoneKm" type="number" min={0} defaultValue={editingPlan?.lastDoneKm ?? ''} placeholder="Ej. 12000" />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="pl-ldate">Última fecha realizada</Label>
-                    <Input id="pl-ldate" name="lastDoneDate" type="date" />
+                    <Input id="pl-ldate" name="lastDoneDate" type="date" defaultValue={editingPlan?.lastDoneDate ?? ''} />
                   </div>
-                  <div className="space-y-1.5 sm:col-span-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pl-sdate">Fecha específica (opcional)</Label>
+                    <Input id="pl-sdate" name="specificDueDate" type="date" defaultValue={editingPlan?.specificDueDate ?? ''} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pl-lhrs">Últimas horas / Horómetro actual</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input id="pl-lhrs" name="lastDoneHours" type="number" min={0} defaultValue={editingPlan?.lastDoneHours ?? ''} placeholder="Último" />
+                      <Input name="currentHours" type="number" min={0} defaultValue={editingPlan?.currentHours ?? ''} placeholder="Actual" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pl-akm">Aviso anticipado (km / días / hrs)</Label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Input id="pl-akm" name="alertBeforeKm" type="number" min={0} defaultValue={editingPlan?.alertBeforeKm ?? 500} title="Anticipación km" />
+                      <Input name="alertBeforeDays" type="number" min={0} defaultValue={editingPlan?.alertBeforeDays ?? 15} title="Anticipación días" />
+                      <Input name="alertBeforeHours" type="number" min={0} defaultValue={editingPlan?.alertBeforeHours ?? 50} title="Anticipación horas" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="pl-notes">Notas</Label>
-                    <Input id="pl-notes" name="notes" maxLength={1000} />
+                    <Input id="pl-notes" name="notes" maxLength={1000} defaultValue={editingPlan?.notes ?? ''} />
                   </div>
                   <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
-                    <Button type="button" variant="outline" onClick={() => setShowPlanForm(false)}>Cancelar</Button>
-                    <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Crear plan'}</Button>
+                    <Button type="button" variant="outline" onClick={() => { setShowPlanForm(false); setEditingPlan(null); }}>Cancelar</Button>
+                    <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : editingPlan ? 'Guardar cambios' : 'Crear plan'}</Button>
                   </div>
                 </form>
               </CardContent>
@@ -805,11 +955,11 @@ export function MaintenancePanel({
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle>Planes preventivos</CardTitle>
-                <CardDescription>Reglas periódicas de mantenimiento por vehículo.</CardDescription>
+                <CardTitle>Planes preventivos por vehículo</CardTitle>
+                <CardDescription>Edita intervalos, umbrales de alerta o suspende planes conservando su historial.</CardDescription>
               </div>
               {manage && (
-                <Button size="sm" onClick={() => setShowPlanForm((v) => !v)}>
+                <Button size="sm" onClick={() => { setEditingPlan(null); setShowPlanForm((v) => !v); }}>
                   <Plus className="size-4" />
                   Nuevo plan
                 </Button>
@@ -823,10 +973,12 @@ export function MaintenancePanel({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Vehículo</TableHead>
-                      <TableHead>Mantenimiento</TableHead>
-                      <TableHead>Frecuencia</TableHead>
+                      <TableHead>Servicio</TableHead>
+                      <TableHead>Criterio / Aviso</TableHead>
                       <TableHead>Último</TableHead>
                       <TableHead>Próximo</TableHead>
+                      <TableHead>Estado</TableHead>
+                      {manage && <TableHead className="text-right">Acciones</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -834,15 +986,194 @@ export function MaintenancePanel({
                       <TableRow key={plan.id}>
                         <TableCell className="font-mono font-semibold">{plan.vehicle.plate}</TableCell>
                         <TableCell className="font-medium">{plan.name}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {[plan.intervalKm ? `Cada ${kmFormat.format(plan.intervalKm)} km` : null, plan.intervalDays ? `Cada ${plan.intervalDays} días` : null].filter(Boolean).join(' · ')}
+                        <TableCell className="text-xs text-muted-foreground">
+                          <div>
+                            {[
+                              plan.intervalKm ? `Cada ${kmFormat.format(plan.intervalKm)} km` : null,
+                              plan.intervalDays ? `Cada ${plan.intervalDays} días` : null,
+                              plan.intervalHours ? `Cada ${plan.intervalHours} hrs` : null,
+                              plan.specificDueDate ? `Fecha fija ${plan.specificDueDate}` : null,
+                            ].filter(Boolean).join(' · ')}
+                          </div>
+                          <div>Aviso: {plan.alertBeforeKm} km / {plan.alertBeforeDays} d</div>
                         </TableCell>
                         <TableCell className="text-sm">
-                          {[plan.lastDoneKm != null ? `${kmFormat.format(plan.lastDoneKm)} km` : null, plan.lastDoneDate].filter(Boolean).join(' · ') || '—'}
+                          {[
+                            plan.lastDoneKm != null ? `${kmFormat.format(plan.lastDoneKm)} km` : null,
+                            plan.lastDoneDate,
+                            plan.lastDoneHours != null ? `${plan.lastDoneHours} hrs` : null,
+                          ].filter(Boolean).join(' · ') || '—'}
                         </TableCell>
                         <TableCell className="font-mono text-sm font-semibold">
-                          {[plan.nextDueKm != null ? `${kmFormat.format(plan.nextDueKm)} km` : null, plan.nextDueDate].filter(Boolean).join(' · ') || '—'}
+                          {[
+                            plan.nextDueKm != null ? `${kmFormat.format(plan.nextDueKm)} km` : null,
+                            plan.specificDueDate ?? plan.nextDueDate,
+                            plan.nextDueHours != null ? `${plan.nextDueHours} hrs` : null,
+                          ].filter(Boolean).join(' · ') || '—'}
                         </TableCell>
+                        <TableCell>
+                          <Badge variant={plan.active ? 'success' : 'outline'}>
+                            {plan.active ? 'Activo' : 'Suspendido'}
+                          </Badge>
+                        </TableCell>
+                        {manage && (
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => { setShowPlanForm(false); setEditingPlan(plan); }}
+                                title="Editar plan"
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => void togglePlanActive(plan)}
+                                title={plan.active ? 'Suspender plan' : 'Reactivar plan'}
+                              >
+                                {plan.active ? <PauseCircle className="size-3.5 text-amber-600" /> : <PlayCircle className="size-3.5 text-emerald-600" />}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {showTemplateForm && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Nueva plantilla de mantenimiento</CardTitle>
+                <CardDescription>Crea una plantilla reutilizable y asígnala luego a varios vehículos a la vez.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(event) => void submitTemplate(event)} aria-busy={busy}>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-name">Nombre *</Label>
+                    <Input id="tpl-name" name="name" required maxLength={150} placeholder="Ej. Cambio de aceite 5.000 km" />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="tpl-desc">Descripción</Label>
+                    <Input id="tpl-desc" name="description" maxLength={500} placeholder="Detalle estándar del servicio" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-ikm">Intervalo (km)</Label>
+                    <Input id="tpl-ikm" name="intervalKm" type="number" min={100} placeholder="5000" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-idays">Intervalo (días)</Label>
+                    <Input id="tpl-idays" name="intervalDays" type="number" min={1} placeholder="180" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-ihrs">Intervalo (horas)</Label>
+                    <Input id="tpl-ihrs" name="intervalHours" type="number" min={1} placeholder="250" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-akm">Aviso anticipado (km)</Label>
+                    <Input id="tpl-akm" name="alertBeforeKm" type="number" min={0} defaultValue={500} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-adays">Aviso anticipado (días)</Label>
+                    <Input id="tpl-adays" name="alertBeforeDays" type="number" min={0} defaultValue={15} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tpl-ahrs">Aviso anticipado (horas)</Label>
+                    <Input id="tpl-ahrs" name="alertBeforeHours" type="number" min={0} defaultValue={50} />
+                  </div>
+                  <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
+                    <Button type="button" variant="outline" onClick={() => setShowTemplateForm(false)}>Cancelar</Button>
+                    <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Crear plantilla'}</Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {assigningTemplate && (
+            <Card className="border-primary/40">
+              <CardHeader>
+                <CardTitle>Asignar plantilla · {assigningTemplate.name}</CardTitle>
+                <CardDescription>Selecciona los vehículos que recibirán este plan preventivo.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="space-y-4" onSubmit={(event) => void submitAssignTemplate(event)} aria-busy={busy}>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {vehicles.map((v) => (
+                      <label key={v.id} className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border bg-muted/20 p-2.5 text-sm hover:bg-muted/50">
+                        <input type="checkbox" name="vehicleIds" value={v.id} className="size-4 accent-primary" />
+                        <span><strong className="font-mono">{v.plate}</strong> · {v.brand} {v.model}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setAssigningTemplate(null)}>Cancelar</Button>
+                    <Button type="submit" disabled={busy}>
+                      <CopyPlus className="size-4" />
+                      {busy ? 'Asignando…' : 'Asignar a seleccionados'}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle>Plantillas de mantenimiento</CardTitle>
+                <CardDescription>Reutiliza reglas estándar y asígnalas a varios vehículos en un paso.</CardDescription>
+              </div>
+              {manage && (
+                <Button size="sm" variant="outline" onClick={() => setShowTemplateForm((v) => !v)}>
+                  <Plus className="size-4" />
+                  Nueva plantilla
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent>
+              {templates.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">No hay plantillas creadas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Plantilla</TableHead>
+                      <TableHead>Intervalos</TableHead>
+                      <TableHead>Anticipación</TableHead>
+                      {manage && <TableHead className="text-right">Acción</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {templates.map((tpl) => (
+                      <TableRow key={tpl.id}>
+                        <TableCell>
+                          <div className="font-medium">{tpl.name}</div>
+                          {tpl.description && <div className="text-xs text-muted-foreground">{tpl.description}</div>}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {[
+                            tpl.intervalKm ? `${kmFormat.format(tpl.intervalKm)} km` : null,
+                            tpl.intervalDays ? `${tpl.intervalDays} días` : null,
+                            tpl.intervalHours ? `${tpl.intervalHours} hrs` : null,
+                          ].filter(Boolean).join(' · ')}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {tpl.alertBeforeKm} km / {tpl.alertBeforeDays} d / {tpl.alertBeforeHours} hrs
+                        </TableCell>
+                        {manage && (
+                          <TableCell className="text-right">
+                            <Button size="sm" variant="outline" onClick={() => setAssigningTemplate(tpl)}>
+                              <CopyPlus className="size-3.5" />
+                              Asignar a vehículos
+                            </Button>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -852,6 +1183,8 @@ export function MaintenancePanel({
           </Card>
         </div>
       )}
+
+      {tab === 'calendar' && <MaintenanceCalendar alerts={alerts} orders={orders} />}
 
       {tab === 'workshops' && (
         <div className="space-y-4">

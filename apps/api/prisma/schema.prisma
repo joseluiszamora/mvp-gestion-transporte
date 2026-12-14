@@ -42,6 +42,7 @@ model Company {
   workshops             Workshop[]
   maintenanceCategories MaintenanceCategory[]
   maintenanceTypes      MaintenanceTypeCatalog[]
+  maintenanceTemplates  MaintenanceTemplate[]
   maintenancePlans      MaintenancePlan[]
   maintenanceOrders MaintenanceOrder[]
   maintenanceParts  MaintenancePart[]
@@ -742,13 +743,21 @@ model MaintenancePlan {
   companyId    String    @map("company_id") @db.Uuid
   vehicleId    String    @map("vehicle_id") @db.Uuid
   name         String
-  intervalKm   Int?      @map("interval_km")
-  intervalDays Int?      @map("interval_days")
-  lastDoneKm   Int?      @map("last_done_km")
-  lastDoneDate DateTime? @map("last_done_date") @db.Date
-  nextDueKm    Int?      @map("next_due_km")
-  nextDueDate  DateTime? @map("next_due_date") @db.Date
-  notes        String?
+  intervalKm       Int?      @map("interval_km")
+  intervalDays     Int?      @map("interval_days")
+  intervalHours    Int?      @map("interval_hours")
+  lastDoneKm       Int?      @map("last_done_km")
+  lastDoneDate     DateTime? @map("last_done_date") @db.Date
+  lastDoneHours    Int?      @map("last_done_hours")
+  currentHours     Int?      @map("current_hours")
+  nextDueKm        Int?      @map("next_due_km")
+  nextDueDate      DateTime? @map("next_due_date") @db.Date
+  nextDueHours     Int?      @map("next_due_hours")
+  specificDueDate  DateTime? @map("specific_due_date") @db.Date
+  alertBeforeKm    Int       @default(500) @map("alert_before_km")
+  alertBeforeDays  Int       @default(15) @map("alert_before_days")
+  alertBeforeHours Int       @default(50) @map("alert_before_hours")
+  notes            String?
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -850,4 +859,26 @@ model MaintenanceTypeCatalog {
   @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("maintenance_types")
+}
+
+model MaintenanceTemplate {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  name             String
+  description      String?
+  intervalKm       Int?     @map("interval_km")
+  intervalDays     Int?     @map("interval_days")
+  intervalHours    Int?     @map("interval_hours")
+  alertBeforeKm    Int      @default(500) @map("alert_before_km")
+  alertBeforeDays  Int      @default(15) @map("alert_before_days")
+  alertBeforeHours Int      @default(50) @map("alert_before_hours")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, active, name])
+  @@map("maintenance_templates")
 }

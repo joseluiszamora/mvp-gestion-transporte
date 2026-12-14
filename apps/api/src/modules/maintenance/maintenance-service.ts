@@ -5,12 +5,15 @@ import { hasTenantPermission } from '../auth/auth-repository.js';
 import type { Actor } from '../auth/auth-service.js';
 import { vehiclePermissions } from '../vehicles/vehicle-input.js';
 import type {
+  AssignTemplateInput,
   CompleteOrderInput,
   CreateOrderInput,
   CreatePlanInput,
+  CreateTemplateInput,
   CreateWorkshopInput,
   UpdateOrderInput,
   UpdatePlanInput,
+  UpdateTemplateInput,
   UpdateWorkshopInput,
 } from './maintenance-input.js';
 
@@ -172,10 +175,18 @@ export function createMaintenanceService(db: PrismaClient) {
         name: row.name,
         intervalKm: row.intervalKm,
         intervalDays: row.intervalDays,
+        intervalHours: row.intervalHours,
         lastDoneKm: row.lastDoneKm,
         lastDoneDate: dateOnly(row.lastDoneDate),
+        lastDoneHours: row.lastDoneHours,
+        currentHours: row.currentHours,
         nextDueKm: row.nextDueKm,
         nextDueDate: dateOnly(row.nextDueDate),
+        nextDueHours: row.nextDueHours,
+        specificDueDate: dateOnly(row.specificDueDate),
+        alertBeforeKm: row.alertBeforeKm,
+        alertBeforeDays: row.alertBeforeDays,
+        alertBeforeHours: row.alertBeforeHours,
         notes: row.notes,
         active: row.active,
         vehicle: row.vehicle,
@@ -194,8 +205,11 @@ export function createMaintenanceService(db: PrismaClient) {
         const nextDueKm = input.nextDueKm ?? (
           input.lastDoneKm != null && input.intervalKm != null ? input.lastDoneKm + input.intervalKm : null
         );
-        const nextDueDate = input.nextDueDate ?? (
+        const nextDueDate = input.nextDueDate ?? input.specificDueDate ?? (
           input.lastDoneDate != null && input.intervalDays != null ? addDays(input.lastDoneDate, input.intervalDays) : null
+        );
+        const nextDueHours = input.nextDueHours ?? (
+          input.lastDoneHours != null && input.intervalHours != null ? input.lastDoneHours + input.intervalHours : null
         );
 
         const row = await tx.maintenancePlan.create({
@@ -205,10 +219,18 @@ export function createMaintenanceService(db: PrismaClient) {
             name: input.name,
             intervalKm: input.intervalKm ?? null,
             intervalDays: input.intervalDays ?? null,
+            intervalHours: input.intervalHours ?? null,
             lastDoneKm: input.lastDoneKm ?? null,
             lastDoneDate: input.lastDoneDate ?? null,
+            lastDoneHours: input.lastDoneHours ?? null,
+            currentHours: input.currentHours ?? null,
             nextDueKm,
             nextDueDate,
+            nextDueHours,
+            specificDueDate: input.specificDueDate ?? null,
+            alertBeforeKm: input.alertBeforeKm,
+            alertBeforeDays: input.alertBeforeDays,
+            alertBeforeHours: input.alertBeforeHours,
             notes: input.notes ?? null,
             active: input.active,
           },
@@ -221,6 +243,7 @@ export function createMaintenanceService(db: PrismaClient) {
           ...row,
           lastDoneDate: dateOnly(row.lastDoneDate),
           nextDueDate: dateOnly(row.nextDueDate),
+          specificDueDate: dateOnly(row.specificDueDate),
         };
       });
     },
@@ -233,14 +256,20 @@ export function createMaintenanceService(db: PrismaClient) {
 
         const intervalKm = input.intervalKm !== undefined ? input.intervalKm : existing.intervalKm;
         const intervalDays = input.intervalDays !== undefined ? input.intervalDays : existing.intervalDays;
+        const intervalHours = input.intervalHours !== undefined ? input.intervalHours : existing.intervalHours;
         const lastDoneKm = input.lastDoneKm !== undefined ? input.lastDoneKm : existing.lastDoneKm;
         const lastDoneDate = input.lastDoneDate !== undefined ? input.lastDoneDate : existing.lastDoneDate;
+        const lastDoneHours = input.lastDoneHours !== undefined ? input.lastDoneHours : existing.lastDoneHours;
+        const specificDueDate = input.specificDueDate !== undefined ? input.specificDueDate : existing.specificDueDate;
         const nextDueKm = input.nextDueKm !== undefined
           ? input.nextDueKm
           : (lastDoneKm != null && intervalKm != null ? lastDoneKm + intervalKm : existing.nextDueKm);
         const nextDueDate = input.nextDueDate !== undefined
           ? input.nextDueDate
-          : (lastDoneDate != null && intervalDays != null ? addDays(lastDoneDate, intervalDays) : existing.nextDueDate);
+          : (specificDueDate ?? (lastDoneDate != null && intervalDays != null ? addDays(lastDoneDate, intervalDays) : existing.nextDueDate));
+        const nextDueHours = input.nextDueHours !== undefined
+          ? input.nextDueHours
+          : (lastDoneHours != null && intervalHours != null ? lastDoneHours + intervalHours : existing.nextDueHours);
 
         const row = await tx.maintenancePlan.update({
           where: { companyId_id: { companyId: actor.companyId, id } },
@@ -248,10 +277,18 @@ export function createMaintenanceService(db: PrismaClient) {
             ...(input.name !== undefined ? { name: input.name } : {}),
             intervalKm,
             intervalDays,
+            intervalHours,
             lastDoneKm,
             lastDoneDate,
+            lastDoneHours,
+            ...(input.currentHours !== undefined ? { currentHours: input.currentHours } : {}),
             nextDueKm,
             nextDueDate,
+            nextDueHours,
+            specificDueDate,
+            ...(input.alertBeforeKm !== undefined ? { alertBeforeKm: input.alertBeforeKm } : {}),
+            ...(input.alertBeforeDays !== undefined ? { alertBeforeDays: input.alertBeforeDays } : {}),
+            ...(input.alertBeforeHours !== undefined ? { alertBeforeHours: input.alertBeforeHours } : {}),
             ...(input.notes !== undefined ? { notes: input.notes } : {}),
             ...(input.active !== undefined ? { active: input.active } : {}),
           },
@@ -264,7 +301,128 @@ export function createMaintenanceService(db: PrismaClient) {
           ...row,
           lastDoneDate: dateOnly(row.lastDoneDate),
           nextDueDate: dateOnly(row.nextDueDate),
+          specificDueDate: dateOnly(row.specificDueDate),
         };
+      });
+    },
+
+    async listTemplates(actor: Actor, includeInactive = false) {
+      await requireRead(actor);
+      return db.maintenanceTemplate.findMany({
+        where: { companyId: actor.companyId, ...(includeInactive ? {} : { active: true }) },
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+        take: 100,
+      });
+    },
+
+    async createTemplate(actor: Actor, input: CreateTemplateInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const row = await tx.maintenanceTemplate.create({
+          data: {
+            companyId: actor.companyId,
+            name: input.name,
+            description: input.description ?? null,
+            intervalKm: input.intervalKm ?? null,
+            intervalDays: input.intervalDays ?? null,
+            intervalHours: input.intervalHours ?? null,
+            alertBeforeKm: input.alertBeforeKm,
+            alertBeforeDays: input.alertBeforeDays,
+            alertBeforeHours: input.alertBeforeHours,
+            active: input.active,
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_TEMPLATE_CREATED', entityType: 'maintenance-template', entityId: row.id, requestId },
+        });
+        return row;
+      });
+    },
+
+    async updateTemplate(actor: Actor, id: string, input: UpdateTemplateInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceTemplate.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Plantilla no encontrada.');
+        const row = await tx.maintenanceTemplate.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            ...(input.intervalKm !== undefined ? { intervalKm: input.intervalKm } : {}),
+            ...(input.intervalDays !== undefined ? { intervalDays: input.intervalDays } : {}),
+            ...(input.intervalHours !== undefined ? { intervalHours: input.intervalHours } : {}),
+            ...(input.alertBeforeKm !== undefined ? { alertBeforeKm: input.alertBeforeKm } : {}),
+            ...(input.alertBeforeDays !== undefined ? { alertBeforeDays: input.alertBeforeDays } : {}),
+            ...(input.alertBeforeHours !== undefined ? { alertBeforeHours: input.alertBeforeHours } : {}),
+            ...(input.active !== undefined ? { active: input.active } : {}),
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_TEMPLATE_UPDATED', entityType: 'maintenance-template', entityId: row.id, requestId },
+        });
+        return row;
+      });
+    },
+
+    async assignTemplate(actor: Actor, templateId: string, input: AssignTemplateInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const template = await tx.maintenanceTemplate.findUnique({
+          where: { companyId_id: { companyId: actor.companyId, id: templateId } },
+        });
+        if (!template || !template.active) throw notFound('Plantilla no encontrada o inactiva.');
+
+        const uniqueVehicleIds = [...new Set(input.vehicleIds)];
+        const vehicles = await tx.vehicle.findMany({
+          where: { companyId: actor.companyId, id: { in: uniqueVehicleIds } },
+          include: {
+            odometer: {
+              where: { voidedAt: null },
+              orderBy: { occurredAt: 'desc' },
+              take: 1,
+              select: { km: true },
+            },
+          },
+        });
+        if (vehicles.length !== uniqueVehicleIds.length) throw invalid('Uno o más vehículos no son válidos.');
+
+        const existingPlans = await tx.maintenancePlan.findMany({
+          where: { companyId: actor.companyId, vehicleId: { in: uniqueVehicleIds }, name: template.name, active: true },
+          select: { vehicleId: true },
+        });
+        const skipSet = new Set(existingPlans.map((p) => p.vehicleId));
+        const today = todayUtcDate();
+        let createdCount = 0;
+
+        for (const v of vehicles) {
+          if (skipSet.has(v.id)) continue;
+          const currentKm = v.odometer[0]?.km ?? null;
+          await tx.maintenancePlan.create({
+            data: {
+              companyId: actor.companyId,
+              vehicleId: v.id,
+              name: template.name,
+              intervalKm: template.intervalKm,
+              intervalDays: template.intervalDays,
+              intervalHours: template.intervalHours,
+              lastDoneKm: currentKm,
+              lastDoneDate: template.intervalDays ? today : null,
+              nextDueKm: currentKm != null && template.intervalKm != null ? currentKm + template.intervalKm : null,
+              nextDueDate: template.intervalDays != null ? addDays(today, template.intervalDays) : null,
+              alertBeforeKm: template.alertBeforeKm,
+              alertBeforeDays: template.alertBeforeDays,
+              alertBeforeHours: template.alertBeforeHours,
+              notes: template.description,
+              active: true,
+            },
+          });
+          createdCount += 1;
+        }
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_TEMPLATE_ASSIGNED', entityType: 'maintenance-template', entityId: templateId, requestId },
+        });
+        return { assigned: createdCount, skipped: skipSet.size };
       });
     },
 
@@ -505,11 +663,16 @@ export function createMaintenanceService(db: PrismaClient) {
       });
     },
 
-    async listAlerts(actor: Actor) {
+    async listAlerts(actor: Actor, includeSuspended = false) {
       await requireRead(actor);
       const plans = await db.maintenancePlan.findMany({
-        where: { companyId: actor.companyId, active: true },
+        where: { companyId: actor.companyId, ...(includeSuspended ? {} : { active: true }) },
         include: {
+          orders: {
+            where: { status: { in: ['SCHEDULED', 'IN_PROGRESS'] } },
+            select: { id: true, status: true, serviceDate: true },
+            take: 1,
+          },
           vehicle: {
             select: {
               id: true,
@@ -544,11 +707,13 @@ export function createMaintenanceService(db: PrismaClient) {
         }
 
         const remainingKm = plan.nextDueKm != null && currentKm != null ? plan.nextDueKm - currentKm : null;
-        let estimatedDueDate: string | null = dateOnly(plan.nextDueDate);
+        const remainingHours = plan.nextDueHours != null && plan.currentHours != null ? plan.nextDueHours - plan.currentHours : null;
+        const baseDate = plan.specificDueDate ?? plan.nextDueDate;
+        let estimatedDueDate: string | null = dateOnly(baseDate);
         if (remainingKm != null && remainingKm > 0 && avgKmPerDay && avgKmPerDay > 0) {
           const estDays = Math.ceil(remainingKm / avgKmPerDay);
           const kmDate = addDays(today, estDays);
-          if (!plan.nextDueDate || kmDate < plan.nextDueDate) {
+          if (!baseDate || kmDate < baseDate) {
             estimatedDueDate = dateOnly(kmDate);
           }
         }
@@ -557,10 +722,25 @@ export function createMaintenanceService(db: PrismaClient) {
           ? Math.ceil((new Date(`${estimatedDueDate}T00:00:00.000Z`).getTime() - today.getTime()) / (24 * 60 * 60 * 1000))
           : null;
 
-        let severity: 'OVERDUE' | 'DUE_SOON' | 'OK' = 'OK';
-        if ((remainingKm != null && remainingKm <= 0) || (remainingDays != null && remainingDays <= 0)) {
+        const openOrder = plan.orders[0];
+        let severity: 'OVERDUE' | 'DUE_SOON' | 'IN_PROGRESS' | 'SCHEDULED' | 'OK' | 'SUSPENDED' = 'OK';
+        if (!plan.active) {
+          severity = 'SUSPENDED';
+        } else if (openOrder?.status === 'IN_PROGRESS') {
+          severity = 'IN_PROGRESS';
+        } else if (openOrder?.status === 'SCHEDULED') {
+          severity = 'SCHEDULED';
+        } else if (
+          (remainingKm != null && remainingKm <= 0) ||
+          (remainingDays != null && remainingDays <= 0) ||
+          (remainingHours != null && remainingHours <= 0)
+        ) {
           severity = 'OVERDUE';
-        } else if ((remainingKm != null && remainingKm <= 500) || (remainingDays != null && remainingDays <= 15)) {
+        } else if (
+          (remainingKm != null && remainingKm <= plan.alertBeforeKm) ||
+          (remainingDays != null && remainingDays <= plan.alertBeforeDays) ||
+          (remainingHours != null && remainingHours <= plan.alertBeforeHours)
+        ) {
           severity = 'DUE_SOON';
         }
 
@@ -577,7 +757,10 @@ export function createMaintenanceService(db: PrismaClient) {
           currentKm,
           nextDueKm: plan.nextDueKm,
           remainingKm,
-          nextDueDate: dateOnly(plan.nextDueDate),
+          currentHours: plan.currentHours,
+          nextDueHours: plan.nextDueHours,
+          remainingHours,
+          nextDueDate: dateOnly(baseDate),
           estimatedDueDate,
           remainingDays,
           avgKmPerDay,
@@ -585,7 +768,7 @@ export function createMaintenanceService(db: PrismaClient) {
         };
       });
 
-      const rank = { OVERDUE: 0, DUE_SOON: 1, OK: 2 };
+      const rank = { OVERDUE: 0, DUE_SOON: 1, IN_PROGRESS: 2, SCHEDULED: 3, OK: 4, SUSPENDED: 5 };
       return alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
     },
   };

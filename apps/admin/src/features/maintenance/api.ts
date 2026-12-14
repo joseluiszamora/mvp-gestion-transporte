@@ -21,13 +21,34 @@ export type MaintenancePlan = {
   name: string;
   intervalKm: number | null;
   intervalDays: number | null;
+  intervalHours: number | null;
   lastDoneKm: number | null;
   lastDoneDate: string | null;
+  lastDoneHours: number | null;
+  currentHours: number | null;
   nextDueKm: number | null;
   nextDueDate: string | null;
+  nextDueHours: number | null;
+  specificDueDate: string | null;
+  alertBeforeKm: number;
+  alertBeforeDays: number;
+  alertBeforeHours: number;
   notes: string | null;
   active: boolean;
   vehicle: { id: string; code: string; plate: string; brand: string; model: string };
+};
+
+export type MaintenanceTemplate = {
+  id: string;
+  name: string;
+  description: string | null;
+  intervalKm: number | null;
+  intervalDays: number | null;
+  intervalHours: number | null;
+  alertBeforeKm: number;
+  alertBeforeDays: number;
+  alertBeforeHours: number;
+  active: boolean;
 };
 
 export type MaintenancePart = {
@@ -63,6 +84,8 @@ export type MaintenanceOrder = {
   parts: MaintenancePart[];
 };
 
+export type AlertSeverity = 'OVERDUE' | 'DUE_SOON' | 'IN_PROGRESS' | 'SCHEDULED' | 'OK' | 'SUSPENDED';
+
 export type MaintenanceAlert = {
   planId: string;
   planName: string;
@@ -70,11 +93,23 @@ export type MaintenanceAlert = {
   currentKm: number | null;
   nextDueKm: number | null;
   remainingKm: number | null;
+  currentHours: number | null;
+  nextDueHours: number | null;
+  remainingHours: number | null;
   nextDueDate: string | null;
   estimatedDueDate: string | null;
   remainingDays: number | null;
   avgKmPerDay: number | null;
-  severity: 'OVERDUE' | 'DUE_SOON' | 'OK';
+  severity: AlertSeverity;
+};
+
+export const alertSeverityLabels: Record<AlertSeverity, string> = {
+  OK: 'Vigente',
+  DUE_SOON: 'Próximo',
+  OVERDUE: 'Vencido',
+  SCHEDULED: 'Programado',
+  IN_PROGRESS: 'En ejecución',
+  SUSPENDED: 'Suspendido',
 };
 
 export const workshopKindLabels: Record<WorkshopKind, string> = {
@@ -96,7 +131,17 @@ export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
 };
 
 export const maintenanceApi = {
-  alerts: () => authenticatedRequest<{ data: MaintenanceAlert[] }>('/maintenance/alerts'),
+  alerts: (includeSuspended = false) =>
+    authenticatedRequest<{ data: MaintenanceAlert[] }>(`/maintenance/alerts?includeSuspended=${includeSuspended}`),
+  templates: (includeInactive = false) =>
+    authenticatedRequest<{ data: MaintenanceTemplate[] }>(`/maintenance/templates?includeInactive=${includeInactive}`),
+  createTemplate: (body: Record<string, unknown>) =>
+    authenticatedRequest<MaintenanceTemplate>('/maintenance/templates', { method: 'POST', body }),
+  assignTemplate: (id: string, vehicleIds: string[]) =>
+    authenticatedRequest<{ assigned: number; skipped: number }>(`/maintenance/templates/${encodeURIComponent(id)}/assign`, {
+      method: 'POST',
+      body: { vehicleIds },
+    }),
   workshops: (includeInactive = false) =>
     authenticatedRequest<{ data: Workshop[] }>(`/maintenance/workshops?includeInactive=${includeInactive}`),
   createWorkshop: (body: Record<string, unknown>) =>
