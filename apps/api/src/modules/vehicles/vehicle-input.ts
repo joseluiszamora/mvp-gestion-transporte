@@ -62,10 +62,28 @@ export const documentInput = z.strictObject({
   expiresOn: date.nullish(),
 }).refine(({ issuedOn, expiresOn }) => !issuedOn || !expiresOn || issuedOn <= expiresOn, 'Fechas incoherentes');
 
+export const odometerSource = z.enum([
+  'FUEL',
+  'TRIP_START',
+  'TRIP_END',
+  'INSPECTION',
+  'WORKSHOP_ENTRY',
+  'WORKSHOP_EXIT',
+  'MANUAL',
+  'GPS',
+]);
+
 export const odometerInput = z.strictObject({
   id: uuid,
   km: z.number().int().min(0).max(2_147_483_647),
   occurredAt: z.iso.datetime({ offset: true }).refine((value) => Number.isFinite(Date.parse(value))).transform((value) => new Date(value)),
+  source: odometerSource.default('MANUAL'),
+  isReplacement: z.boolean().default(false),
+  notes: z.string().trim().min(1).max(300).nullable().optional(),
+});
+
+export const voidOdometerInput = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
 });
 
 export type CreateVehicle = z.output<typeof createVehicle>;

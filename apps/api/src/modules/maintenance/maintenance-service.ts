@@ -704,6 +704,31 @@ export function createMaintenanceService(db: PrismaClient) {
           });
         }
 
+        if (finalOdometerKm != null) {
+          const latest = await tx.vehicleOdometerLog.findFirst({
+            where: { companyId: actor.companyId, vehicleId: existing.vehicleId, voidedAt: null },
+            orderBy: { occurredAt: 'desc' },
+            select: { km: true, occurredAt: true },
+          });
+          if (!latest || finalOdometerKm >= latest.km) {
+            const occurredAt = new Date();
+            const days = latest ? Math.max((occurredAt.getTime() - latest.occurredAt.getTime()) / (24 * 60 * 60 * 1000), 1) : 1;
+            const anomalyFlag = Boolean(latest && (finalOdometerKm - latest.km) / days > 2000);
+            await tx.vehicleOdometerLog.create({
+              data: {
+                companyId: actor.companyId,
+                vehicleId: existing.vehicleId,
+                km: finalOdometerKm,
+                occurredAt,
+                source: 'WORKSHOP_EXIT',
+                anomalyFlag,
+                notes: `Orden ${existing.orderNumber ?? existing.title}`,
+                createdBy: actor.userId,
+              },
+            });
+          }
+        }
+
         const updated = await tx.maintenanceOrder.update({
           where: { companyId_id: { companyId: actor.companyId, id } },
           data: {

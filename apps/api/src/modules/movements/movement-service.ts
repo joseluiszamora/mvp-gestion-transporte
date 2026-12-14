@@ -581,6 +581,7 @@ async function createInTransaction(
         vehicleId: input.vehicleId,
         km: input.fuel.odometerKm,
         occurredAt: odometerTime,
+        source: 'FUEL',
         createdBy: actor.userId,
         sourceMovementId: input.id,
       },

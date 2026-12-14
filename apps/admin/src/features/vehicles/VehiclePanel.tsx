@@ -27,8 +27,8 @@ import { cn } from '../../lib/utils';
 import { ApiError, errorMessage } from '../auth/api';
 import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
-import { vehicleApi, vehicleStates } from './api';
-import type { Assignment, Document, Reading, Vehicle, VehicleStatus } from './api';
+import { odometerSourceLabels, vehicleApi, vehicleStates } from './api';
+import type { Assignment, Document, OdometerSource, Reading, Vehicle, VehicleStatus } from './api';
 import { VehicleForm } from './VehicleForm';
 
 type LoadPage<T> = (cursor?: string) => Promise<{ data: T[]; nextCursor: string | null }>;
@@ -286,7 +286,7 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
   const load = useCallback((cursor?: string) => vehicleApi.odometer(vehicleId, cursor), [vehicleId]);
   const items = usePage<Reading>(load, fail);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ id: string; km: number; occurredAt: string }>();
+  const [pending, setPending] = useState<{ id: string; km: number; occurredAt: string; source: OdometerSource; isReplacement: boolean; notes: string | null }>();
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -294,8 +294,11 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
     const data = new FormData(element);
     const km = Number(data.get('km'));
     const occurredAt = new Date(`${String(data.get('occurredAt'))}:00-04:00`).toISOString();
+    const source = (String(data.get('source') ?? 'MANUAL') || 'MANUAL') as OdometerSource;
+    const isReplacement = data.get('isReplacement') === 'on';
+    const notes = String(data.get('notes') ?? '').trim() || null;
     const input = pending?.km === km && pending.occurredAt === occurredAt
-      ? pending : { id: crypto.randomUUID(), km, occurredAt };
+      ? pending : { id: crypto.randomUUID(), km, occurredAt, source, isReplacement, notes };
     setPending(input);
     setBusy(true);
     try {
@@ -309,15 +312,28 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
     finally { setBusy(false); }
   }
 
+  async function voidReading(readingId: string) {
+    const reason = window.prompt('Justificación para anular esta lectura (mín. 3 caracteres):');
+    if (!reason || reason.trim().length < 3) return;
+    setBusy(true);
+    try {
+      await vehicleApi.voidOdometer(vehicleId, readingId, reason.trim());
+      await items.load();
+      await onChange();
+      notify('Lectura anulada y auditada.');
+    } catch (error) { fail(error); }
+    finally { setBusy(false); }
+  }
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Historial de kilometraje</CardTitle>
-        <CardDescription>Lecturas registradas en hora de Bolivia (America/La_Paz).</CardDescription>
+        <CardTitle className="text-base">Historial centralizado de kilometraje</CardTitle>
+        <CardDescription>Lecturas desde combustible, mantenimiento, viajes, inspecciones y registro manual (America/La_Paz).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {manage && (
-          <form className="grid gap-3 rounded-lg border border-border bg-muted/20 p-4 sm:grid-cols-3 sm:items-end" onSubmit={(event) => void add(event)} aria-busy={busy}>
+          <form className="grid gap-3 rounded-lg border border-border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-4 sm:items-end" onSubmit={(event) => void add(event)} aria-busy={busy}>
             <div className="space-y-1.5">
               <Label htmlFor="odo-km">Kilómetros *</Label>
               <Input id="odo-km" name="km" type="number" min={0} max={2147483647} placeholder="Ej. 125400" required />
@@ -326,6 +342,22 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
               <Label htmlFor="odo-at">Fecha y hora (Bolivia) *</Label>
               <Input id="odo-at" name="occurredAt" type="datetime-local" required />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="odo-src">Origen</Label>
+              <Select id="odo-src" name="source" defaultValue="MANUAL">
+                {Object.entries(odometerSourceLabels).map(([val, label]) => (
+                  <option key={val} value={val}>{label}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="odo-notes">Observaciones</Label>
+              <Input id="odo-notes" name="notes" maxLength={300} placeholder="Opcional" />
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
+              <input type="checkbox" name="isReplacement" className="size-4 accent-primary" />
+              <span>Reemplazo de odómetro (permite reiniciar o registrar valor menor)</span>
+            </label>
             <Button type="submit" disabled={busy}>
               <Plus className="size-4" />
               {busy ? 'Guardando…' : 'Registrar lectura'}
@@ -339,15 +371,33 @@ function Odometer({ vehicleId, manage, onChange, fail, notify }: {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Kilometraje</TableHead>
                 <TableHead>Fecha y hora</TableHead>
+                <TableHead>Kilometraje</TableHead>
+                <TableHead>Origen</TableHead>
+                <TableHead>Observaciones</TableHead>
+                {manage && <TableHead className="text-right">Acción</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.rows.map(({ id, km, occurredAt }) => (
-                <TableRow key={id}>
-                  <TableCell className="font-mono font-medium">{kmFormat.format(km)} km</TableCell>
-                  <TableCell className="text-muted-foreground">{localTime(occurredAt)}</TableCell>
+              {items.rows.map((reading) => (
+                <TableRow key={reading.id}>
+                  <TableCell className="text-muted-foreground">{localTime(reading.occurredAt)}</TableCell>
+                  <TableCell className="font-mono font-medium">
+                    <span>{kmFormat.format(reading.km)} km</span>
+                    {reading.anomalyFlag && <Badge variant="warning" className="ml-2">Salto inusual</Badge>}
+                    {reading.isReplacement && <Badge variant="secondary" className="ml-2">Reemplazo</Badge>}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{odometerSourceLabels[reading.source ?? 'MANUAL']}</Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{reading.notes ?? '—'}</TableCell>
+                  {manage && (
+                    <TableCell className="text-right">
+                      <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void voidReading(reading.id)}>
+                        Anular
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

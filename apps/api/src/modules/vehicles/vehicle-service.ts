@@ -11,7 +11,15 @@ const duplicate = z.object({ driverAdapterError: z.object({ cause: z.object({ or
 
 type Query = { limit: number; cursor?: string };
 const driverWhere = { active: true, user: { active: true }, roles: { some: { role: { code: 'CONDUCTOR' } } } } as const;
-const odometerView = { id: true, km: true, occurredAt: true } as const;
+const odometerView = {
+  id: true,
+  km: true,
+  occurredAt: true,
+  source: true,
+  isReplacement: true,
+  anomalyFlag: true,
+  notes: true,
+} as const;
 const documentView = {
   id: true, number: true, issuedOn: true, expiresOn: true,
   documentType: { select: { id: true, name: true, active: true } },
@@ -238,14 +246,58 @@ export function createVehicleService(db: PrismaClient) {
           where: { ...where, occurredAt: { gt: input.occurredAt } }, orderBy: { occurredAt: 'asc' }, select: odometerView,
         });
         if (before?.occurredAt.getTime() === input.occurredAt.getTime()) throw conflict('Ya existe una lectura en ese instante.');
-        if ((before && input.km < before.km) || (after && input.km > after.km)) {
-          throw invalid('La lectura debe estar entre los kilometrajes anterior y posterior.');
+        if (!input.isReplacement && ((before && input.km < before.km) || (after && input.km > after.km))) {
+          throw invalid('La lectura debe estar entre los kilometrajes anterior y posterior (o marca Reemplazo de odómetro).');
+        }
+        let anomalyFlag = false;
+        if (before && !input.isReplacement && input.km > before.km) {
+          const days = Math.max((input.occurredAt.getTime() - before.occurredAt.getTime()) / (24 * 60 * 60 * 1000), 1);
+          if ((input.km - before.km) / days > 2000) anomalyFlag = true;
         }
         const row = await tx.vehicleOdometerLog.create({
-          data: { ...input, companyId, vehicleId: id, createdBy: actor.userId }, select: odometerView,
+          data: {
+            id: input.id,
+            km: input.km,
+            occurredAt: input.occurredAt,
+            source: input.source,
+            isReplacement: input.isReplacement,
+            anomalyFlag,
+            notes: input.notes ?? null,
+            companyId,
+            vehicleId: id,
+            createdBy: actor.userId,
+          },
+          select: odometerView,
         });
         await auditVehicle(tx, actor, 'VEHICLE_ODOMETER_RECORDED', 'vehicle-odometer', row.id, requestId);
         return { row, created: true };
+      });
+    },
+
+    voidOdometer(actor: Actor, vehicleId: string, readingId: string, reason: string, requestId: string) {
+      return writeVehicle(db, actor, async (tx) => {
+        const { companyId } = actor;
+        await ownedVehicle(tx, companyId, vehicleId);
+        const existing = await tx.vehicleOdometerLog.findFirst({
+          where: { id: readingId, companyId, vehicleId, voidedAt: null },
+          select: { id: true },
+        });
+        if (!existing) throw new VehicleError(404, 'ODOMETER_NOT_FOUND', 'Lectura de kilometraje no encontrada.');
+        await tx.vehicleOdometerLog.update({
+          where: { id: readingId },
+          data: { voidedAt: new Date(), voidReason: reason },
+        });
+        await tx.auditLog.create({
+          data: {
+            companyId,
+            actorId: actor.userId,
+            action: 'VEHICLE_ODOMETER_VOIDED',
+            entityType: 'vehicle-odometer',
+            entityId: readingId,
+            requestId,
+            reason,
+          },
+        });
       });
     },
   };

@@ -639,15 +639,31 @@ model VehiclePhoto {
   @@map("vehicle_photos")
 }
 
+enum OdometerSource {
+  FUEL
+  TRIP_START
+  TRIP_END
+  INSPECTION
+  WORKSHOP_ENTRY
+  WORKSHOP_EXIT
+  MANUAL
+  GPS
+}
+
 model VehicleOdometerLog {
   id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId        String             @map("company_id") @db.Uuid
   vehicleId        String             @map("vehicle_id") @db.Uuid
   km               Int
   occurredAt       DateTime           @map("occurred_at") @db.Timestamptz(3)
+  source           OdometerSource     @default(MANUAL)
+  isReplacement    Boolean            @default(false) @map("is_replacement")
+  anomalyFlag      Boolean            @default(false) @map("anomaly_flag")
+  notes            String?
   createdBy        String             @map("created_by") @db.Uuid
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   voidedAt         DateTime?          @map("voided_at") @db.Timestamptz(3)
+  voidReason       String?            @map("void_reason")
   sourceMovementId String?            @map("source_movement_id") @db.Uuid
   vehicle          Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   author           CompanyUser        @relation(fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)

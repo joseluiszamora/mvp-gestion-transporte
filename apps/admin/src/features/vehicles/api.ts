@@ -42,7 +42,36 @@ export type Document = {
 type ImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
 type VehiclePhoto = { id: string; mime: ImageMime; size: number };
 export type DocumentFile = { id: string; mime: 'application/pdf' | ImageMime; size: number };
-export type Reading = { id: string; km: number; occurredAt: string };
+export type OdometerSource =
+  | 'FUEL'
+  | 'TRIP_START'
+  | 'TRIP_END'
+  | 'INSPECTION'
+  | 'WORKSHOP_ENTRY'
+  | 'WORKSHOP_EXIT'
+  | 'MANUAL'
+  | 'GPS';
+
+export const odometerSourceLabels: Record<OdometerSource, string> = {
+  FUEL: 'Combustible',
+  TRIP_START: 'Inicio de viaje',
+  TRIP_END: 'Fin de viaje',
+  INSPECTION: 'Inspección',
+  WORKSHOP_ENTRY: 'Ingreso a taller',
+  WORKSHOP_EXIT: 'Salida de taller',
+  MANUAL: 'Manual',
+  GPS: 'GPS',
+};
+
+export type Reading = {
+  id: string;
+  km: number;
+  occurredAt: string;
+  source?: OdometerSource;
+  isReplacement?: boolean;
+  anomalyFlag?: boolean;
+  notes?: string | null;
+};
 type Driver = { id: string; name: string; emailNormalized: string };
 type Page<T> = { data: T[]; nextCursor: string | null };
 type Input = Record<string, unknown>;
@@ -77,4 +106,6 @@ export const vehicleApi = {
   ),
   odometer: (id: string, cursor?: string) => authenticatedRequest<Page<Reading>>(pathWithCursor(`/vehicles/${id}/odometer`, cursor)),
   readOdometer: (id: string, data: Input) => authenticatedRequest<Reading>(`/vehicles/${id}/odometer`, { body: data }),
+  voidOdometer: (id: string, readingId: string, reason: string) =>
+    authenticatedRequest<void>(`/vehicles/${id}/odometer/${readingId}/void`, { method: 'POST', body: { reason } }),
 };
