@@ -32,6 +32,7 @@ model Company {
   fuelTypes            FuelType[]
   financialCategories  FinancialCategory[]
   financialMovements   FinancialMovement[]
+  userReimbursements   UserReimbursement[]
   financialAttachments FinancialMovementAttachment[]
   financialItems       FinancialMovementItem[]
   fuelRecords          FuelRecord[]
@@ -263,7 +264,8 @@ model PaymentMethod {
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  movements FinancialMovement[]
+  movements          FinancialMovement[]
+  userReimbursements UserReimbursement[]
 
   @@unique([companyId, id])
   @@index([companyId, active, id])
@@ -360,6 +362,11 @@ enum FundingSource {
   USER_LOAN
 }
 
+enum ReimbursementStatus {
+  PENDING
+  REIMBURSED
+}
+
 model FinancialMovement {
   id              String                        @id @db.Uuid
   companyId       String                        @map("company_id") @db.Uuid
@@ -369,9 +376,11 @@ model FinancialMovement {
   categoryId      String                        @map("category_id") @db.Uuid
   paymentMethodId String                        @map("payment_method_id") @db.Uuid
   supplierId      String?                       @map("supplier_id") @db.Uuid
-  relatedUserId   String?                       @map("related_user_id") @db.Uuid
-  fundingSource   FundingSource                 @default(COMPANY) @map("funding_source")
-  amount          Decimal                       @db.Decimal(14, 2)
+  relatedUserId       String?                       @map("related_user_id") @db.Uuid
+  fundingSource       FundingSource                 @default(COMPANY) @map("funding_source")
+  reimbursementStatus ReimbursementStatus?          @map("reimbursement_status")
+  reimbursementId     String?                       @map("reimbursement_id") @db.Uuid
+  amount              Decimal                       @db.Decimal(14, 2)
   description     String?
   reference       String?
   operationDate   DateTime                      @map("operation_date") @db.Date
@@ -403,7 +412,8 @@ model FinancialMovement {
   author        CompanyUser       @relation("FinancialMovementCreator", fields: [companyId, createdBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
   updater       CompanyUser?      @relation("FinancialMovementUpdater", fields: [companyId, updatedBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
   voider        CompanyUser?      @relation("FinancialMovementVoider", fields: [companyId, voidedBy], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
-  relatedUser   CompanyUser?      @relation("FinancialMovementRelatedUser", fields: [companyId, relatedUserId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  relatedUser   CompanyUser?       @relation("FinancialMovementRelatedUser", fields: [companyId, relatedUserId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reimbursement UserReimbursement? @relation(fields: [companyId, reimbursementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, id])
   @@index([companyId, operationDate, status, id])
@@ -1006,4 +1016,25 @@ model FaultReport {
   @@index([companyId, vehicleId, reportedAt])
   @@index([companyId, orderId])
   @@map("fault_reports")
+}
+
+model UserReimbursement {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  paymentMethodId String   @map("payment_method_id") @db.Uuid
+  amount          Decimal  @db.Decimal(14, 2)
+  reimbursedOn    DateTime @map("reimbursed_on") @db.Date
+  reference       String?
+  notes           String?
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentMethod PaymentMethod       @relation(fields: [companyId, paymentMethodId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  movements     FinancialMovement[]
+
+  @@unique([companyId, id])
+  @@index([companyId, userId, reimbursedOn])
+  @@map("user_reimbursements")
 }

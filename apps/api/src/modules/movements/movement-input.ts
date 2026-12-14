@@ -197,6 +197,15 @@ export const voidMovement = z.strictObject({
   reason: z.string().trim().min(3).max(500),
 });
 
+export const createReimbursementInput = z.strictObject({
+  userId: uuid,
+  movementIds: z.array(uuid).min(1).max(100),
+  paymentMethodId: uuid,
+  reimbursedOn: businessDate,
+  reference: z.string().trim().min(1).max(120).nullable().optional(),
+  notes: z.string().trim().min(1).max(500).nullable().optional(),
+});
+
 export const movementFilters = z.strictObject({
   limit: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.number().int().min(1).max(100)).default(25),
   cursor: uuid.optional(),

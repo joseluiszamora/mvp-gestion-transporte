@@ -2,7 +2,7 @@ import { json, raw } from 'express';
 import { z } from 'zod';
 import { AuthError, authErrors, createManagementRouter, guardWeb, requireActor, requirePermission } from '../auth/auth-router.js';
 import type { AuthService } from '../auth/auth-service.js';
-import { createMovement, movementFilters, patchMovement, voidMovement } from './movement-input.js';
+import { createMovement, createReimbursementInput, movementFilters, patchMovement, voidMovement } from './movement-input.js';
 import { MovementError } from './movement-service.js';
 import { movementPermissions } from './movement-permissions.js';
 import { maxMovementAttachmentSize } from './movement-attachments.js';
@@ -49,6 +49,14 @@ export function createMovementRouter(
   });
   router.get('/users', async (_request, response) => {
     response.json({ data: await service.listUsers(response.locals.actor) });
+  });
+  router.get('/reimbursements', async (_request, response) => {
+    response.json(await service.listReimbursements(response.locals.actor));
+  });
+  router.post('/reimbursements', requirePermission(auth, movementPermissions.manage), body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = createReimbursementInput.parse(request.body);
+    response.status(201).json(await service.createReimbursement(response.locals.actor, input, response.locals.requestId));
   });
   router.get('/:id', async (request, response) => {
     response.json(await service.detail(response.locals.actor, id.parse(request.params.id)));

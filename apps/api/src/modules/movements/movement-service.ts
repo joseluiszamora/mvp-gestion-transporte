@@ -91,6 +91,8 @@ function movementJson(row: MovementView) {
     supplier: row.supplier,
     relatedUser: row.relatedUser?.user ?? null,
     fundingSource: row.fundingSource,
+    reimbursementStatus: row.reimbursementStatus,
+    reimbursementId: row.reimbursementId,
     attachments: row.attachments.map(({ id, mime, size, createdAt }) => ({ id, mime, size, createdAt: createdAt.toISOString() })),
     items: row.items.map((item) => ({
       id: item.id,
@@ -531,6 +533,7 @@ async function createInTransaction(
       supplierId: input.supplierId ?? null,
       relatedUserId: input.relatedUserId ?? null,
       fundingSource: input.fundingSource ?? 'COMPANY',
+      reimbursementStatus: input.fundingSource === 'USER_LOAN' ? 'PENDING' : null,
       amount: input.amount,
       description: input.description ?? null,
       reference: input.reference ?? null,
@@ -740,6 +743,9 @@ async function updateInTransaction(
       supplierId: candidate.supplierId ?? null,
       relatedUserId: candidate.relatedUserId ?? null,
       fundingSource: candidate.fundingSource ?? 'COMPANY',
+      reimbursementStatus: candidate.fundingSource === 'USER_LOAN'
+        ? (previous.reimbursementStatus ?? 'PENDING')
+        : null,
       amount: candidate.amount,
       description: candidate.description ?? null,
       reference: candidate.reference ?? null,
@@ -1063,6 +1069,139 @@ export function createMovementService(db: PrismaClient) {
         select: { user: { select: { id: true, name: true, emailNormalized: true } } },
       });
       return memberships.map(({ user }) => user);
+    },
+
+    async listReimbursements(actor: Actor) {
+      const all = await canReadAll(db, actor);
+      if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) throw denied();
+
+      const pendingRows = await db.financialMovement.findMany({
+        where: {
+          companyId: actor.companyId,
+          status: 'ACTIVE',
+          fundingSource: 'USER_LOAN',
+          reimbursementStatus: 'PENDING',
+          ...(all ? {} : { relatedUserId: actor.userId }),
+        },
+        orderBy: [{ operationDate: 'desc' }, { createdAt: 'desc' }],
+        take: 200,
+        include: movementView,
+      });
+
+      const byUser = new Map<string, { user: { id: string; name: string; emailNormalized: string }; count: number; total: Prisma.Decimal }>();
+      for (const row of pendingRows) {
+        const u = row.relatedUser?.user;
+        if (!u) continue;
+        const current = byUser.get(u.id) ?? { user: u, count: 0, total: new Prisma.Decimal(0) };
+        current.count += 1;
+        current.total = current.total.plus(row.amount);
+        byUser.set(u.id, current);
+      }
+
+      const historyRows = await db.userReimbursement.findMany({
+        where: {
+          companyId: actor.companyId,
+          ...(all ? {} : { userId: actor.userId }),
+        },
+        orderBy: [{ reimbursedOn: 'desc' }, { createdAt: 'desc' }],
+        take: 50,
+        include: {
+          paymentMethod: { select: { id: true, name: true } },
+          _count: { select: { movements: true } },
+        },
+      });
+      const userIds = [...new Set(historyRows.map((h) => h.userId))];
+      const users = userIds.length
+        ? await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, emailNormalized: true } })
+        : [];
+      const userMap = new Map(users.map((u) => [u.id, u]));
+
+      return {
+        summaryByUser: [...byUser.values()]
+          .sort((a, b) => b.total.comparedTo(a.total))
+          .map((item) => ({
+            user: item.user,
+            count: item.count,
+            total: item.total.toFixed(2),
+          })),
+        pendingMovements: pendingRows.map(movementJson),
+        history: historyRows.map((h) => ({
+          id: h.id,
+          user: userMap.get(h.userId) ?? { id: h.userId, name: 'Usuario', emailNormalized: '' },
+          paymentMethod: h.paymentMethod,
+          amount: h.amount.toFixed(2),
+          reimbursedOn: dateOnly(h.reimbursedOn),
+          reference: h.reference,
+          notes: h.notes,
+          movementCount: h._count.movements,
+          createdAt: h.createdAt.toISOString(),
+        })),
+      };
+    },
+
+    async createReimbursement(
+      actor: Actor,
+      input: { userId: string; movementIds: string[]; paymentMethodId: string; reimbursedOn: Date; reference?: string | null; notes?: string | null },
+      requestId: string,
+    ) {
+      return db.$transaction(async (tx) => {
+        await lockCompany(tx, actor.companyId);
+        await authorize(tx, actor, movementPermissions.manage);
+        const paymentMethod = await tx.paymentMethod.findFirst({
+          where: { companyId: actor.companyId, id: input.paymentMethodId, active: true },
+          select: { id: true },
+        });
+        if (!paymentMethod) throw invalid('Selecciona un método de pago activo.');
+
+        const uniqueIds = [...new Set(input.movementIds)];
+        const movements = await tx.financialMovement.findMany({
+          where: {
+            companyId: actor.companyId,
+            id: { in: uniqueIds },
+            status: 'ACTIVE',
+            fundingSource: 'USER_LOAN',
+            relatedUserId: input.userId,
+            reimbursementStatus: 'PENDING',
+          },
+          select: { id: true, amount: true },
+        });
+        if (movements.length !== uniqueIds.length) {
+          throw invalid('Uno o más movimientos no son elegibles para reembolso o ya fueron devueltos.');
+        }
+
+        const total = movements.reduce((acc, m) => acc.plus(m.amount), new Prisma.Decimal(0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        const created = await tx.userReimbursement.create({
+          data: {
+            companyId: actor.companyId,
+            userId: input.userId,
+            paymentMethodId: paymentMethod.id,
+            amount: total,
+            reimbursedOn: input.reimbursedOn,
+            reference: input.reference ?? null,
+            notes: input.notes ?? null,
+            createdBy: actor.userId,
+          },
+        });
+
+        await tx.financialMovement.updateMany({
+          where: { companyId: actor.companyId, id: { in: uniqueIds } },
+          data: { reimbursementStatus: 'REIMBURSED', reimbursementId: created.id },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            companyId: actor.companyId,
+            actorId: actor.userId,
+            action: 'USER_REIMBURSEMENT_CREATED',
+            entityType: 'user-reimbursement',
+            entityId: created.id,
+            requestId,
+            reason: `Reembolso de Bs ${total.toFixed(2)} (${uniqueIds.length} movimiento(s))`,
+          },
+        });
+
+        return { id: created.id, amount: total.toFixed(2), movementCount: uniqueIds.length };
+      });
     },
 
     async void(actor: Actor, id: string, input: { expectedVersion: number; reason: string }, requestId: string) {

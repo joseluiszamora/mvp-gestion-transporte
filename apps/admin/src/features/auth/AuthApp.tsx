@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   FileSpreadsheet,
+  HandCoins,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -33,6 +34,7 @@ import { AuditPanel } from '../audit/AuditPanel';
 import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { ImportPanel } from '../imports/ImportPanel';
 import { MovementPanel } from '../movements/MovementPanel';
+import { ReimbursementsPanel } from '../movements/ReimbursementsPanel';
 import { DashboardPanel } from '../reports/DashboardPanel';
 import { RolesPanel } from '../roles/RolesPanel';
 import { MaintenancePanel } from '../maintenance/MaintenancePanel';
@@ -41,7 +43,7 @@ import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
-type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'roles' | 'users';
+type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'reimbursements' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'roles' | 'users';
 type NavGroup = 'Principal' | 'Operación' | 'Administración';
 
 type NavItem = {
@@ -109,6 +111,7 @@ export function AuthApp() {
     if (profile.permissions.some((p) => p.startsWith('movements.'))) {
       list.push({ id: 'incomes', label: 'Ingresos', group: 'Operación', icon: TrendingUp });
       list.push({ id: 'expenses', label: 'Egresos', group: 'Operación', icon: TrendingDown });
+      list.push({ id: 'reimbursements', label: 'Reembolsos', group: 'Operación', icon: HandCoins });
     }
     if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
       list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
@@ -383,6 +386,9 @@ export function AuthApp() {
               profile={profile}
               onExpired={endSession}
             />
+          )}
+          {currentSection === 'reimbursements' && (
+            <ReimbursementsPanel canManage={profile.permissions.includes('movements.manage')} onExpired={endSession} />
           )}
           {currentSection === 'vehicles' && (
             <VehiclePanel

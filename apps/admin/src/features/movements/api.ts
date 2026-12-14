@@ -4,6 +4,27 @@ export type MovementType = 'INCOME' | 'EXPENSE';
 export type IncomeMode = 'SERVICE' | 'DAILY';
 export type MovementStatus = 'ACTIVE' | 'VOIDED';
 export type FundingSource = 'COMPANY' | 'USER_LOAN';
+export type ReimbursementStatus = 'PENDING' | 'REIMBURSED';
+
+export type ReimbursementsResponse = {
+  summaryByUser: {
+    user: { id: string; name: string; emailNormalized: string };
+    count: number;
+    total: string;
+  }[];
+  pendingMovements: Movement[];
+  history: {
+    id: string;
+    user: { id: string; name: string; emailNormalized: string };
+    paymentMethod: { id: string; name: string };
+    amount: string;
+    reimbursedOn: string;
+    reference: string | null;
+    notes: string | null;
+    movementCount: number;
+    createdAt: string;
+  }[];
+};
 
 export type MovementAttachment = { id: string; mime: string; size: number; createdAt: string };
 export type FuelDetail = {
@@ -54,6 +75,8 @@ export type Movement = {
   supplier: { id: string; name: string } | null;
   relatedUser: { id: string; name: string; emailNormalized: string } | null;
   fundingSource: FundingSource;
+  reimbursementStatus?: ReimbursementStatus | null;
+  reimbursementId?: string | null;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -92,6 +115,8 @@ export type MovementInput = {
   supplierId: string | null;
   relatedUserId: string | null;
   fundingSource: FundingSource;
+  reimbursementStatus?: ReimbursementStatus | null;
+  reimbursementId?: string | null;
   amount: string;
   description: string | null;
   reference: string | null;
@@ -166,6 +191,18 @@ export const movementApi = {
     authenticatedRequest<MovementPage>(`/movements?${query(filters, cursor)}`),
   users: () =>
     authenticatedRequest<{ data: { id: string; name: string; emailNormalized: string }[] }>('/movements/users'),
+  reimbursements: () => authenticatedRequest<ReimbursementsResponse>('/movements/reimbursements'),
+  createReimbursement: (body: {
+    userId: string;
+    movementIds: string[];
+    paymentMethodId: string;
+    reimbursedOn: string;
+    reference?: string | null;
+    notes?: string | null;
+  }) => authenticatedRequest<{ id: string; amount: string; movementCount: number }>('/movements/reimbursements', {
+    method: 'POST',
+    body,
+  }),
   detail: (id: string) => authenticatedRequest<Movement>(`/movements/${encodeURIComponent(id)}`),
   create: (id: string, input: MovementInput) => authenticatedRequest<Movement>('/movements', {
     body: { id, ...input },
