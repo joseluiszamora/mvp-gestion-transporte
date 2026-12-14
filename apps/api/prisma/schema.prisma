@@ -41,6 +41,7 @@ model Company {
   vehicles          Vehicle[]
   workshops             Workshop[]
   maintenanceCategories MaintenanceCategory[]
+  maintenanceTypes      MaintenanceTypeCatalog[]
   maintenancePlans      MaintenancePlan[]
   maintenanceOrders MaintenanceOrder[]
   maintenanceParts  MaintenancePart[]
@@ -766,8 +767,9 @@ model MaintenanceOrder {
   companyId   String            @map("company_id") @db.Uuid
   vehicleId   String            @map("vehicle_id") @db.Uuid
   workshopId  String?           @map("workshop_id") @db.Uuid
-  categoryId  String?           @map("category_id") @db.Uuid
-  planId      String?           @map("plan_id") @db.Uuid
+  categoryId        String?           @map("category_id") @db.Uuid
+  maintenanceTypeId String?           @map("maintenance_type_id") @db.Uuid
+  planId            String?           @map("plan_id") @db.Uuid
   movementId  String?           @map("movement_id") @db.Uuid
   type        MaintenanceType
   status      MaintenanceStatus @default(SCHEDULED)
@@ -786,8 +788,9 @@ model MaintenanceOrder {
   company  Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicle  Vehicle            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   workshop Workshop?            @relation(fields: [companyId, workshopId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  category MaintenanceCategory? @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  plan     MaintenancePlan?     @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  category        MaintenanceCategory?    @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  maintenanceType MaintenanceTypeCatalog? @relation(fields: [companyId, maintenanceTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  plan            MaintenancePlan?        @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   movement FinancialMovement? @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   parts    MaintenancePart[]
 
@@ -830,4 +833,21 @@ model MaintenanceCategory {
   @@unique([companyId, id])
   @@index([companyId, active, id])
   @@map("maintenance_categories")
+}
+
+model MaintenanceTypeCatalog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orders  MaintenanceOrder[]
+
+  @@unique([companyId, id])
+  @@index([companyId, active, id])
+  @@map("maintenance_types")
 }

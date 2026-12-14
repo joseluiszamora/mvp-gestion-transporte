@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
   ArrowLeft,
   Building2,
+  ClipboardCheck,
   CreditCard,
   FileText,
   Fuel,
@@ -43,6 +44,7 @@ const catalogIcons: Record<CatalogKey, typeof Tags> = {
   'vehicle-types': Truck,
   'document-types': FileText,
   'maintenance-categories': Wrench,
+  'maintenance-types': ClipboardCheck,
   suppliers: Building2,
 };
 
@@ -54,6 +56,7 @@ const catalogDescriptions: Record<CatalogKey, string> = {
   'vehicle-types': 'Clasificación de unidades de la flota.',
   'document-types': 'Tipos de documentos vehiculares (SOAT, pólizas, inspección).',
   'maintenance-categories': 'Sistemas y categorías para clasificar órdenes de mantenimiento y reparación.',
+  'maintenance-types': 'Clasificación de tipos de intervención (preventivo, correctivo, predictivo, inspección, mejora).',
   suppliers: 'Proveedores de servicios, repuestos y vehículos.',
 };
 
@@ -109,6 +112,7 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
     }
     if (catalog === 'units') data.code = blank(form.get('code'));
     if (catalog === 'suppliers') data.contact = blank(form.get('contact')) || null;
+    if (catalog === 'maintenance-types') data.description = blank(form.get('description')) || null;
     setBusy(true);
     try {
       await save(data);
@@ -151,6 +155,13 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
               <div className="space-y-1.5">
                 <Label htmlFor="cat-contact">Contacto</Label>
                 <Input id="cat-contact" name="contact" defaultValue={entry?.contact ?? ''} maxLength={250} placeholder="Teléfono, correo o dirección" />
+              </div>
+            )}
+
+            {catalog === 'maintenance-types' && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="cat-desc">Descripción</Label>
+                <Input id="cat-desc" name="description" defaultValue={entry?.description ?? ''} maxLength={250} placeholder="Descripción y ejemplo de aplicación" />
               </div>
             )}
 
@@ -372,8 +383,9 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
                         </span>
                       )}
                       {row.contact && <span>{row.contact}</span>}
+                      {row.description && <span>{row.description}</span>}
                       {row.defaultPrice != null && <Badge variant="outline" className="font-mono">Bs {row.defaultPrice}</Badge>}
-                      {!row.code && !row.type && !row.contact && row.defaultPrice == null && '—'}
+                      {!row.code && !row.type && !row.contact && !row.description && row.defaultPrice == null && '—'}
                     </TableCell>
                     <TableCell>
                       <Badge variant={row.active ? 'success' : 'secondary'}>

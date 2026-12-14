@@ -68,6 +68,7 @@ export function MaintenancePanel({
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [categories, setCategories] = useState<Entry[]>([]);
+  const [maintenanceTypes, setMaintenanceTypes] = useState<Entry[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<Entry[]>([]);
   const [users, setUsers] = useState<{ id: string; name: string; emailNormalized: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -111,6 +112,7 @@ export function MaintenancePanel({
       setWorkshops(w.data);
       setVehicles(v.data);
       setCategories(cats.catalogs['maintenance-categories'] ?? []);
+      setMaintenanceTypes(cats.catalogs['maintenance-types'] ?? []);
       setPaymentMethods(cats.catalogs['payment-methods']);
       setUsers(u.data);
     } catch (failure) {
@@ -192,6 +194,7 @@ export function MaintenancePanel({
         vehicleId: String(form.get('vehicleId') ?? ''),
         workshopId: String(form.get('workshopId') ?? '').trim() || null,
         categoryId: String(form.get('categoryId') ?? '').trim() || null,
+        maintenanceTypeId: String(form.get('maintenanceTypeId') ?? '').trim() || null,
         planId: String(form.get('planId') ?? '').trim() || null,
         type: String(form.get('type') ?? 'PREVENTIVE'),
         status: String(form.get('status') ?? 'SCHEDULED'),
@@ -572,6 +575,13 @@ export function MaintenancePanel({
                       </Select>
                     </div>
                     <div className="space-y-1.5">
+                      <Label htmlFor="ord-mtype">Tipo de mantenimiento</Label>
+                      <Select id="ord-mtype" name="maintenanceTypeId" defaultValue="">
+                        <option value="">Selecciona tipo</option>
+                        {maintenanceTypes.map((mt) => <option key={mt.id} value={mt.id}>{mt.name}</option>)}
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="ord-cat">Categoría / Sistema</Label>
                       <Select id="ord-cat" name="categoryId" defaultValue="">
                         <option value="">Sin categoría</option>
@@ -705,7 +715,7 @@ export function MaintenancePanel({
                         </TableCell>
                         <TableCell>
                           <Badge variant={order.type === 'PREVENTIVE' ? 'secondary' : 'outline'}>
-                            {maintenanceTypeLabels[order.type]}
+                            {order.maintenanceType?.name ?? maintenanceTypeLabels[order.type]}
                           </Badge>
                         </TableCell>
                         <TableCell>

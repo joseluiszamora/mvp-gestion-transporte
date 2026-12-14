@@ -8,6 +8,7 @@ export const catalogLabels = {
   'vehicle-types': 'Tipos de vehículo',
   'document-types': 'Tipos de documento',
   'maintenance-categories': 'Mantenimientos y reparaciones',
+  'maintenance-types': 'Tipos de mantenimiento',
   suppliers: 'Proveedores',
 } as const;
 
@@ -25,6 +26,7 @@ export type Entry = {
   defaultPrice?: string | null;
   code?: string;
   contact?: string | null;
+  description?: string | null;
 };
 
 export type CompanySettings = {

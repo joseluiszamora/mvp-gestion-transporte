@@ -76,6 +76,7 @@ export const createOrderInput = z.strictObject({
   vehicleId: uuid,
   workshopId: uuid.nullable().optional(),
   categoryId: uuid.nullable().optional(),
+  maintenanceTypeId: uuid.nullable().optional(),
   planId: uuid.nullable().optional(),
   type: maintenanceType,
   status: z.enum(['SCHEDULED', 'IN_PROGRESS']).default('SCHEDULED'),
@@ -92,6 +93,7 @@ export const createOrderInput = z.strictObject({
 export const updateOrderInput = z.strictObject({
   workshopId: uuid.nullable().optional(),
   categoryId: uuid.nullable().optional(),
+  maintenanceTypeId: uuid.nullable().optional(),
   planId: uuid.nullable().optional(),
   type: maintenanceType.optional(),
   status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'CANCELLED']).optional(),

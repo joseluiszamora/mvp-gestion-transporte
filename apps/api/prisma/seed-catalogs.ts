@@ -57,6 +57,15 @@ export const defaultMaintenanceCategoryNames = [
   'Otros',
 ];
 
+export const defaultMaintenanceTypes = [
+  { name: 'Preventivo', description: 'Intervención programada para prevenir fallas (ej. Cambio de aceite)' },
+  { name: 'Correctivo programado', description: 'Falla detectada cuya reparación puede programarse (ej. Reparación de aire acondicionado)' },
+  { name: 'Correctivo de emergencia', description: 'Avería que requiere atención inmediata (ej. Rotura de una manguera durante un viaje)' },
+  { name: 'Predictivo', description: 'Intervención determinada por indicadores de desgaste o diagnóstico (ej. Sustitución por desgaste medido)' },
+  { name: 'Inspección', description: 'Evaluación del estado del vehículo (ej. Revisión general)' },
+  { name: 'Mejora o modificación', description: 'Incorporación o modificación de componentes (ej. Instalación de GNV)' },
+];
+
 export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: string) {
   await tx.financialCategory.createMany({
     skipDuplicates: true,
@@ -108,6 +117,15 @@ export async function seedCatalogs(tx: Prisma.TransactionClient, companyId: stri
       id: seedId(companyId, 'maintenance-category', name),
       companyId,
       name,
+    })),
+  });
+  await tx.maintenanceTypeCatalog.createMany({
+    skipDuplicates: true,
+    data: defaultMaintenanceTypes.map((item) => ({
+      id: seedId(companyId, 'maintenance-type', item.name),
+      companyId,
+      name: item.name,
+      description: item.description,
     })),
   });
 }

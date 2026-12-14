@@ -57,6 +57,12 @@ export const definitions = {
     create: z.strictObject({ ...common, active: common.active.default(true) }),
     update: z.strictObject(common).partial(),
   },
+  'maintenance-types': {
+    table: 'maintenance_types',
+    fields: { description: 'description' },
+    create: z.strictObject({ ...common, description: contact.default(null), active: common.active.default(true) }),
+    update: z.strictObject({ ...common, description: contact }).partial(),
+  },
   suppliers: {
     table: 'suppliers',
     fields: { contact: 'contact' },

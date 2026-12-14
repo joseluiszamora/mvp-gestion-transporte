@@ -46,6 +46,7 @@ const orderInclude = {
   vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
   workshop: { select: { id: true, name: true, kind: true } },
   category: { select: { id: true, name: true } },
+  maintenanceType: { select: { id: true, name: true } },
   plan: { select: { id: true, name: true, intervalKm: true, intervalDays: true } },
   parts: { orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.MaintenanceOrderInclude;
@@ -73,6 +74,7 @@ function orderJson(row: OrderRow) {
     vehicle: row.vehicle,
     workshop: row.workshop,
     category: row.category,
+    maintenanceType: row.maintenanceType,
     plan: row.plan,
     parts: row.parts.map((part) => ({
       id: part.id,
@@ -302,6 +304,7 @@ export function createMaintenanceService(db: PrismaClient) {
             vehicleId: input.vehicleId,
             workshopId: input.workshopId ?? null,
             categoryId: input.categoryId ?? null,
+            maintenanceTypeId: input.maintenanceTypeId ?? null,
             planId: input.planId ?? null,
             type: input.type,
             status: input.status,
@@ -364,6 +367,7 @@ export function createMaintenanceService(db: PrismaClient) {
           data: {
             ...(input.workshopId !== undefined ? { workshopId: input.workshopId } : {}),
             ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+            ...(input.maintenanceTypeId !== undefined ? { maintenanceTypeId: input.maintenanceTypeId } : {}),
             ...(input.planId !== undefined ? { planId: input.planId } : {}),
             ...(input.type !== undefined ? { type: input.type } : {}),
             ...(input.status !== undefined ? { status: input.status } : {}),

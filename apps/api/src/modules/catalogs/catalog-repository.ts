@@ -10,6 +10,7 @@ type CatalogFields = Partial<{
   parentId: string | null;
   unitId: string;
   defaultPrice: string | null;
+  description: string | null;
   contact: string | null;
 }>;
 export type CatalogRecord = CatalogFields & { id: string; name: string; active: boolean };
