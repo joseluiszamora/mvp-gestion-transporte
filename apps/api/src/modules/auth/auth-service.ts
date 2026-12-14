@@ -173,11 +173,131 @@ export function createAuthService(db: PrismaClient, clock = () => new Date()) {
     },
 
     async listRoles(actor: Actor, limit: number, cursor?: string) {
-      return db.role.findMany({
+      const roles = await db.role.findMany({
         where: { companyId: actor.companyId, id: cursor ? { gt: cursor } : undefined },
-        orderBy: { id: 'asc' },
+        orderBy: { name: 'asc' },
         take: limit + 1,
-        select: { id: true, code: true, name: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          permissions: { select: { permission: { select: { code: true } } } },
+          _count: { select: { users: true } },
+        },
+      });
+      return roles.map((role) => ({
+        id: role.id,
+        code: role.code,
+        name: role.name,
+        userCount: role._count.users,
+        permissions: role.permissions.map(({ permission }) => permission.code).sort(),
+      }));
+    },
+
+    async listPermissions() {
+      return db.permission.findMany({
+        orderBy: { code: 'asc' },
+        select: { id: true, code: true, description: true },
+      });
+    },
+
+    async createRole(
+      actor: Actor,
+      input: { code: string; name: string; permissionCodes: string[] },
+      requestId: string,
+    ) {
+      return db.$transaction(async (tx) => {
+        if (!await hasTenantPermission(tx, actor, resetPasswordPermission)) {
+          return { status: 'forbidden' as const };
+        }
+        const existing = await tx.role.findUnique({
+          where: { companyId_code: { companyId: actor.companyId, code: input.code } },
+          select: { id: true },
+        });
+        if (existing) return { status: 'duplicate' as const };
+
+        const uniqueCodes = [...new Set(input.permissionCodes)];
+        const perms = uniqueCodes.length
+          ? await tx.permission.findMany({ where: { code: { in: uniqueCodes } }, select: { id: true, code: true } })
+          : [];
+        if (perms.length !== uniqueCodes.length) return { status: 'invalid_permissions' as const };
+
+        const role = await tx.role.create({
+          data: { companyId: actor.companyId, code: input.code, name: input.name },
+          select: { id: true, code: true, name: true },
+        });
+        if (perms.length) {
+          await tx.rolePermission.createMany({
+            data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })),
+          });
+        }
+        await auditAuth(tx, actor, 'ROLE_CREATED', 'role', role.id, requestId);
+        return {
+          status: 'created' as const,
+          role: { ...role, userCount: 0, permissions: perms.map((p) => p.code).sort() },
+        };
+      });
+    },
+
+    async updateRole(
+      actor: Actor,
+      roleId: string,
+      input: { name?: string; permissionCodes?: string[] },
+      requestId: string,
+    ) {
+      return db.$transaction(async (tx) => {
+        if (!await hasTenantPermission(tx, actor, resetPasswordPermission)) {
+          return { status: 'forbidden' as const };
+        }
+        const existing = await tx.role.findFirst({
+          where: { id: roleId, companyId: actor.companyId },
+          select: { id: true, code: true, name: true },
+        });
+        if (!existing) return { status: 'not_found' as const };
+
+        if (input.permissionCodes !== undefined) {
+          const uniqueCodes = [...new Set(input.permissionCodes)];
+          if (existing.code === 'ADMIN' && (!uniqueCodes.includes('roles.read') || !uniqueCodes.includes(resetPasswordPermission))) {
+            return { status: 'protected_admin' as const };
+          }
+          const perms = uniqueCodes.length
+            ? await tx.permission.findMany({ where: { code: { in: uniqueCodes } }, select: { id: true, code: true } })
+            : [];
+          if (perms.length !== uniqueCodes.length) return { status: 'invalid_permissions' as const };
+
+          await tx.rolePermission.deleteMany({ where: { roleId } });
+          if (perms.length) {
+            await tx.rolePermission.createMany({
+              data: perms.map((p) => ({ roleId, permissionId: p.id })),
+            });
+          }
+        }
+
+        if (input.name !== undefined) {
+          await tx.role.update({ where: { id: roleId }, data: { name: input.name } });
+        }
+
+        const updated = await tx.role.findUniqueOrThrow({
+          where: { id: roleId },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            permissions: { select: { permission: { select: { code: true } } } },
+            _count: { select: { users: true } },
+          },
+        });
+        await auditAuth(tx, actor, 'ROLE_UPDATED', 'role', roleId, requestId);
+        return {
+          status: 'updated' as const,
+          role: {
+            id: updated.id,
+            code: updated.code,
+            name: updated.name,
+            userCount: updated._count.users,
+            permissions: updated.permissions.map(({ permission }) => permission.code).sort(),
+          },
+        };
       });
     },
 

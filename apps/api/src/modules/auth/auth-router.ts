@@ -231,11 +231,50 @@ export function createManagementRouter(origins: ReadonlySet<string>) {
   return router;
 }
 
+const createRoleBody = z.strictObject({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,32}$/),
+  name: z.string().trim().min(1).max(120),
+  permissionCodes: z.array(z.string().trim().min(1).max(80)).max(100),
+});
+
+const updateRoleBody = z.strictObject({
+  name: z.string().trim().min(1).max(120).optional(),
+  permissionCodes: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+}).refine((value) => Object.keys(value).length > 0);
+
 export function createRolesRouter(service: AuthService, origins: ReadonlySet<string>) {
   const router = createManagementRouter(origins);
-  router.get('/', requireActor(service), requirePermission(service, 'roles.read'), async (request, response) => {
+  const authenticate = requireActor(service);
+  router.get('/', authenticate, requirePermission(service, 'roles.read'), async (request, response) => {
     const { limit = 50, cursor } = pagination.parse(request.query);
     sendPage(response, await service.listRoles(response.locals.actor, limit, cursor), limit);
+  });
+  router.get('/permissions', authenticate, requirePermission(service, 'roles.read'), async (_request, response) => {
+    response.json({ data: await service.listPermissions() });
+  });
+  router.post('/', authenticate, requirePermission(service, resetPasswordPermission), json({ limit: '16kb' }), async (request, response) => {
+    guardWeb(request, origins);
+    const input = createRoleBody.parse(request.body);
+    const result = await service.createRole(response.locals.actor, input, response.locals.requestId);
+    switch (result.status) {
+      case 'forbidden': throw new AuthError(403, 'FORBIDDEN', 'Tu rol no tiene este permiso.');
+      case 'duplicate': throw new AuthError(409, 'ROLE_DUPLICATE', 'Ya existe un rol con ese código.');
+      case 'invalid_permissions': throw new AuthError(400, 'INVALID_PERMISSIONS', 'Uno o más permisos no existen.');
+      case 'created': response.status(201).json(result.role);
+    }
+  });
+  router.patch('/:id', authenticate, requirePermission(service, resetPasswordPermission), json({ limit: '16kb' }), async (request, response) => {
+    guardWeb(request, origins);
+    const roleId = z.uuid().parse(request.params.id);
+    const input = updateRoleBody.parse(request.body);
+    const result = await service.updateRole(response.locals.actor, roleId, input, response.locals.requestId);
+    switch (result.status) {
+      case 'forbidden': throw new AuthError(403, 'FORBIDDEN', 'Tu rol no tiene este permiso.');
+      case 'not_found': throw new AuthError(404, 'ROLE_NOT_FOUND', 'Rol no encontrado.');
+      case 'invalid_permissions': throw new AuthError(400, 'INVALID_PERMISSIONS', 'Uno o más permisos no existen.');
+      case 'protected_admin': throw new AuthError(409, 'PROTECTED_ADMIN_ROLE', 'El rol Administrador debe conservar permisos de administración y roles.');
+      case 'updated': response.json(result.role);
+    }
   });
   router.use(authErrors);
   return router;

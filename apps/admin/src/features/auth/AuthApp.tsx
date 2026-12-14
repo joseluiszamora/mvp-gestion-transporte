@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeft,
   Search,
+  Shield,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -33,13 +34,14 @@ import { CatalogAdmin } from '../catalogs/CatalogAdmin';
 import { ImportPanel } from '../imports/ImportPanel';
 import { MovementPanel } from '../movements/MovementPanel';
 import { DashboardPanel } from '../reports/DashboardPanel';
+import { RolesPanel } from '../roles/RolesPanel';
 import { MaintenancePanel } from '../maintenance/MaintenancePanel';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
-type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'users';
+type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'roles' | 'users';
 type NavGroup = 'Principal' | 'Operación' | 'Administración';
 
 type NavItem = {
@@ -122,6 +124,9 @@ export function AuthApp() {
     }
     if (profile.permissions.includes('roles.read') || profile.permissions.includes('movements.manage')) {
       list.push({ id: 'audit', label: 'Auditoría', group: 'Administración', icon: ShieldCheck });
+    }
+    if (profile.permissions.includes('roles.read')) {
+      list.push({ id: 'roles', label: 'Roles y permisos', group: 'Administración', icon: Shield });
     }
     if (profile.permissions.includes('users.password.reset')) {
       list.push({ id: 'users', label: 'Usuarios', group: 'Administración', icon: KeyRound });
@@ -405,6 +410,9 @@ export function AuthApp() {
           )}
           {currentSection === 'audit' && (
             <AuditPanel isAdmin={profile.permissions.includes('roles.read')} onExpired={endSession} />
+          )}
+          {currentSection === 'roles' && (
+            <RolesPanel canManage={profile.permissions.includes('users.password.reset')} onExpired={endSession} />
           )}
           {currentSection === 'users' && (
             <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />

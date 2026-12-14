@@ -9,7 +9,7 @@ export async function auditAuth(
   tx: Prisma.TransactionClient,
   context: TenantContext,
   action: string,
-  entityType: 'session' | 'user',
+  entityType: 'session' | 'user' | 'role',
   entityId: string,
   requestId: string,
 ) {

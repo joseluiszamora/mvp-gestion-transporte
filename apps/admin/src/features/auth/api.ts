@@ -1,4 +1,11 @@
-export type RoleOption = { id: string; code: string; name: string };
+export type RoleOption = {
+  id: string;
+  code: string;
+  name: string;
+  userCount?: number;
+  permissions?: string[];
+};
+export type PermissionItem = { id: string; code: string; description: string };
 export type Account = {
   id: string;
   emailNormalized: string;
@@ -108,6 +115,11 @@ export const authApi = {
     return authenticatedRequest<AccountPage>(`/users?${params}`);
   },
   roles: () => authenticatedRequest<RolePage>('/roles?limit=50'),
+  permissions: () => authenticatedRequest<{ data: PermissionItem[] }>('/roles/permissions'),
+  createRole: (body: { code: string; name: string; permissionCodes: string[] }) =>
+    authenticatedRequest<RoleOption>('/roles', { method: 'POST', body }),
+  updateRole: (id: string, body: { name?: string; permissionCodes?: string[] }) =>
+    authenticatedRequest<RoleOption>(`/roles/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   createUser: (body: { name: string; email: string; password: string; roleIds: string[] }) =>
     authenticatedRequest<Account>('/users', { method: 'POST', body }),
   updateUser: (id: string, body: { name?: string; active?: boolean; roleIds?: string[] }) =>
