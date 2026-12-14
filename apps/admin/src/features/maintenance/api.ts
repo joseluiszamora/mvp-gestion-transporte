@@ -75,7 +75,18 @@ export type MaintenancePart = {
 export type MaintenanceOrderService = {
   id: string;
   description: string;
+  maintenanceType: { id: string; name: string } | null;
+  diagnosis: string | null;
+  failureCause: string | null;
+  workDone: string | null;
+  technician: string | null;
+  startedOn: string | null;
+  finishedOn: string | null;
+  odometerKm: number | null;
   cost: string;
+  result: string | null;
+  recommendations: string | null;
+  warrantyUntil: string | null;
 };
 
 export type MaintenanceOrder = {
@@ -265,6 +276,10 @@ export const maintenanceApi = {
   ) => authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(id)}/transition`, { method: 'POST', body }),
   downloadOrderPdf: (id: string) =>
     authenticatedRequest<Blob>(`/maintenance/orders/${encodeURIComponent(id)}/pdf`, { download: true }),
+  addIntervention: (orderId: string, body: Record<string, unknown>) =>
+    authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(orderId)}/interventions`, { method: 'POST', body }),
+  deleteIntervention: (orderId: string, interventionId: string) =>
+    authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(orderId)}/interventions/${encodeURIComponent(interventionId)}`, { method: 'DELETE' }),
   faultReports: () => authenticatedRequest<{ data: FaultReport[] }>('/maintenance/fault-reports'),
   createFaultReport: (body: Record<string, unknown>) =>
     authenticatedRequest<FaultReport>('/maintenance/fault-reports', { method: 'POST', body }),

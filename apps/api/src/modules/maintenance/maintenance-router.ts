@@ -15,6 +15,7 @@ import {
   groupFaultsToOrderInput,
   maintenanceStatus,
   maintenanceType,
+  orderServiceInput,
   transitionOrderInput,
   updateFaultReportInput,
   updateOrderInput,
@@ -150,6 +151,22 @@ export function createMaintenanceRouter(
       'Content-Disposition': `attachment; filename="${filename}"`,
     });
     response.send(buffer);
+  });
+
+  router.post('/orders/:id/interventions', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = orderServiceInput.parse(request.body);
+    response.status(201).json(await service.addIntervention(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.delete('/orders/:id/interventions/:interventionId', async (request, response) => {
+    guardWeb(request, origins);
+    response.json(await service.deleteIntervention(
+      response.locals.actor,
+      id.parse(request.params.id),
+      id.parse(request.params.interventionId),
+      response.locals.requestId,
+    ));
   });
 
   router.get('/fault-reports', async (request, response) => {

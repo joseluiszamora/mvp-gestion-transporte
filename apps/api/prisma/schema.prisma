@@ -834,15 +834,27 @@ model MaintenanceOrder {
 }
 
 model MaintenanceOrderService {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  orderId     String   @map("order_id") @db.Uuid
-  description String
-  cost        Decimal  @default(0) @db.Decimal(14, 2)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  maintenanceTypeId String?   @map("maintenance_type_id") @db.Uuid
+  description       String
+  diagnosis         String?
+  failureCause      String?   @map("failure_cause")
+  workDone          String?   @map("work_done")
+  technician        String?
+  startedOn         DateTime? @map("started_on") @db.Date
+  finishedOn        DateTime? @map("finished_on") @db.Date
+  odometerKm        Int?      @map("odometer_km")
+  cost              Decimal   @default(0) @db.Decimal(14, 2)
+  result            String?
+  recommendations   String?
+  warrantyUntil     DateTime? @map("warranty_until") @db.Date
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  company Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  order   MaintenanceOrder @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  company         Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  order           MaintenanceOrder        @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  maintenanceType MaintenanceTypeCatalog? @relation(fields: [companyId, maintenanceTypeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, orderId])
   @@map("maintenance_order_services")
@@ -893,8 +905,9 @@ model MaintenanceTypeCatalog {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  orders  MaintenanceOrder[]
+  company       Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orders        MaintenanceOrder[]
+  interventions MaintenanceOrderService[]
 
   @@unique([companyId, id])
   @@index([companyId, active, id])

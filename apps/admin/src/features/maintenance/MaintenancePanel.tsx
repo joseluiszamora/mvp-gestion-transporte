@@ -54,6 +54,7 @@ import type {
 } from './api';
 import { FaultReportsTab } from './FaultReportsTab';
 import { MaintenanceCalendar } from './MaintenanceCalendar';
+import { OrderInterventionsPanel } from './OrderInterventionsPanel';
 
 type TabId = 'alerts' | 'faults' | 'orders' | 'plans' | 'calendar' | 'workshops';
 
@@ -113,6 +114,7 @@ export function MaintenancePanel({
   const [draftParts, setDraftParts] = useState<DraftPart[]>([]);
   const [draftServices, setDraftServices] = useState<DraftService[]>([]);
   const [completingOrder, setCompletingOrder] = useState<MaintenanceOrder | null>(null);
+  const [interventionsOrder, setInterventionsOrder] = useState<MaintenanceOrder | null>(null);
   const [completePaid, setCompletePaid] = useState(true);
   const [completeFunding, setCompleteFunding] = useState<FundingSource>('COMPANY');
 
@@ -641,6 +643,20 @@ export function MaintenancePanel({
 
       {tab === 'orders' && (
         <div className="space-y-4">
+          {interventionsOrder && (
+            <OrderInterventionsPanel
+              order={interventionsOrder}
+              maintenanceTypes={maintenanceTypes}
+              manage={manage}
+              onUpdated={(updated) => {
+                setInterventionsOrder(updated);
+                setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+              }}
+              onClose={() => setInterventionsOrder(null)}
+              onError={fail}
+              onSuccess={(msg) => { setError(''); setMessage(msg); }}
+            />
+          )}
           {completingOrder && (
             <Card className="border-primary/40">
               <CardHeader>
@@ -1015,6 +1031,14 @@ export function MaintenancePanel({
                         {manage && (
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                title="Ver / registrar intervenciones"
+                                onClick={() => setInterventionsOrder(order)}
+                              >
+                                Intervenciones ({order.services.length})
+                              </Button>
                               <Button size="sm" variant="ghost" title="Descargar OT en PDF" onClick={() => void downloadPdf(order)}>
                                 <FileDown className="size-3.5" />
                               </Button>

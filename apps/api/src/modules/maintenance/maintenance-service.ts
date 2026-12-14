@@ -14,6 +14,7 @@ import type {
   CreateTemplateInput,
   CreateWorkshopInput,
   GroupFaultsToOrderInput,
+  OrderServiceInput,
   TransitionOrderInput,
   UpdateFaultReportInput,
   UpdateOrderInput,
@@ -56,7 +57,10 @@ const orderInclude = {
   category: { select: { id: true, name: true } },
   maintenanceType: { select: { id: true, name: true } },
   plan: { select: { id: true, name: true, intervalKm: true, intervalDays: true } },
-  services: { orderBy: { createdAt: 'asc' as const } },
+  services: {
+    orderBy: { createdAt: 'asc' as const },
+    include: { maintenanceType: { select: { id: true, name: true } } },
+  },
   parts: { orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.MaintenanceOrderInclude;
 
@@ -99,7 +103,18 @@ function orderJson(row: OrderRow) {
     services: row.services.map((s) => ({
       id: s.id,
       description: s.description,
+      maintenanceType: s.maintenanceType,
+      diagnosis: s.diagnosis,
+      failureCause: s.failureCause,
+      workDone: s.workDone,
+      technician: s.technician,
+      startedOn: dateOnly(s.startedOn),
+      finishedOn: dateOnly(s.finishedOn),
+      odometerKm: s.odometerKm,
       cost: s.cost.toFixed(2),
+      result: s.result,
+      recommendations: s.recommendations,
+      warrantyUntil: dateOnly(s.warrantyUntil),
     })),
     parts: row.parts.map((part) => ({
       id: part.id,
@@ -1076,7 +1091,7 @@ export function createMaintenanceService(db: PrismaClient) {
         ...(data.diagnosis ? [`Diagnostico: ${data.diagnosis}`] : []),
         ...(data.workDone ? [`Trabajo realizado: ${data.workDone}`] : []),
         '',
-        ...(data.services.length > 0 ? ['Servicios incluidos:', ...data.services.map((s, i) => `  ${i + 1}. ${s.description} - Bs ${s.cost}`), ''] : []),
+        ...(data.services.length > 0 ? ['Intervenciones realizadas:', ...data.services.map((s, i) => `  ${i + 1}. ${s.description}${s.maintenanceType ? ` [${s.maintenanceType.name}]` : ''}${s.technician ? ` (${s.technician})` : ''} - Bs ${s.cost}`), ''] : []),
         ...(data.parts.length > 0 ? ['Repuestos utilizados:', ...data.parts.map((p, i) => `  ${i + 1}. ${p.name}${p.brand ? ` (${p.brand})` : ''} - ${p.quantity} x Bs ${p.unitPrice} = Bs ${p.subtotal}`), ''] : []),
         'Resumen economico (BOB):',
         ...(data.estimatedCost ? [`  Costo estimado: Bs ${data.estimatedCost}`] : []),
@@ -1091,6 +1106,66 @@ export function createMaintenanceService(db: PrismaClient) {
       ];
 
       return { filename: `${data.orderNumber}.pdf`, buffer: buildSimplePdf(lines) };
+    },
+
+    async addIntervention(actor: Actor, orderId: string, input: OrderServiceInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceOrder.findUnique({ where: { companyId_id: { companyId: actor.companyId, id: orderId } } });
+        if (!existing) throw notFound('Orden de trabajo no encontrada.');
+        if (existing.status === 'CLOSED' || existing.status === 'CANCELLED') {
+          throw invalid('No se pueden agregar intervenciones a una orden cerrada o cancelada.');
+        }
+        await tx.maintenanceOrderService.create({
+          data: {
+            companyId: actor.companyId,
+            orderId,
+            description: input.description,
+            maintenanceTypeId: input.maintenanceTypeId ?? null,
+            diagnosis: input.diagnosis ?? null,
+            failureCause: input.failureCause ?? null,
+            workDone: input.workDone ?? null,
+            technician: input.technician ?? null,
+            startedOn: input.startedOn ?? null,
+            finishedOn: input.finishedOn ?? null,
+            odometerKm: input.odometerKm ?? null,
+            cost: input.cost,
+            result: input.result ?? null,
+            recommendations: input.recommendations ?? null,
+            warrantyUntil: input.warrantyUntil ?? null,
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_INTERVENTION_ADDED', entityType: 'maintenance-order', entityId: orderId, requestId },
+        });
+        const updated = await tx.maintenanceOrder.findUniqueOrThrow({
+          where: { companyId_id: { companyId: actor.companyId, id: orderId } },
+          include: orderInclude,
+        });
+        return orderJson(updated);
+      });
+    },
+
+    async deleteIntervention(actor: Actor, orderId: string, interventionId: string, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.maintenanceOrder.findUnique({ where: { companyId_id: { companyId: actor.companyId, id: orderId } } });
+        if (!existing) throw notFound('Orden de trabajo no encontrada.');
+        if (existing.status === 'CLOSED' || existing.status === 'CANCELLED') {
+          throw invalid('No se pueden eliminar intervenciones de una orden cerrada o cancelada.');
+        }
+        await tx.maintenanceOrderService.deleteMany({
+          where: { companyId: actor.companyId, orderId, id: interventionId },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'MAINTENANCE_INTERVENTION_REMOVED', entityType: 'maintenance-order', entityId: orderId, requestId },
+        });
+        const updated = await tx.maintenanceOrder.findUniqueOrThrow({
+          where: { companyId_id: { companyId: actor.companyId, id: orderId } },
+          include: orderInclude,
+        });
+        return orderJson(updated);
+      });
     },
   };
 }

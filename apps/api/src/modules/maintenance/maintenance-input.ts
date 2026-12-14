@@ -171,7 +171,18 @@ export const maintenancePartInput = z.strictObject({
 
 export const orderServiceInput = z.strictObject({
   description: z.string().trim().min(1).max(200),
+  maintenanceTypeId: uuid.nullable().optional(),
+  diagnosis: z.string().trim().min(1).max(500).nullable().optional(),
+  failureCause: z.string().trim().min(1).max(500).nullable().optional(),
+  workDone: z.string().trim().min(1).max(1000).nullable().optional(),
+  technician: z.string().trim().min(1).max(120).nullable().optional(),
+  startedOn: businessDate.nullable().optional(),
+  finishedOn: businessDate.nullable().optional(),
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
   cost: nonNegativeMoney.default(new Prisma.Decimal(0)),
+  result: z.string().trim().min(1).max(500).nullable().optional(),
+  recommendations: z.string().trim().min(1).max(500).nullable().optional(),
+  warrantyUntil: businessDate.nullable().optional(),
 });
 
 export const createOrderInput = z.strictObject({
@@ -255,6 +266,7 @@ export type CreateFaultReportInput = z.output<typeof createFaultReportInput>;
 export type UpdateFaultReportInput = z.output<typeof updateFaultReportInput>;
 export type GroupFaultsToOrderInput = z.output<typeof groupFaultsToOrderInput>;
 export type CreateOrderInput = z.output<typeof createOrderInput>;
+export type OrderServiceInput = z.output<typeof orderServiceInput>;
 export type TransitionOrderInput = z.output<typeof transitionOrderInput>;
 export type UpdateOrderInput = z.output<typeof updateOrderInput>;
 export type CompleteOrderInput = z.output<typeof completeOrderInput>;
