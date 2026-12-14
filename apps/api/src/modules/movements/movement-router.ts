@@ -58,6 +58,25 @@ export function createMovementRouter(
     const input = createReimbursementInput.parse(request.body);
     response.status(201).json(await service.createReimbursement(response.locals.actor, input, response.locals.requestId));
   });
+  router.post('/reimbursements/:id/receipt', requirePermission(auth, movementPermissions.manage), (request, _response, next) => {
+    guardWeb(request, origins);
+    id.parse(request.params.id);
+    next();
+  }, fileBody, async (request, response) => {
+    const mime = request.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+    response.status(201).json(await service.uploadReimbursementReceipt(
+      response.locals.actor,
+      id.parse(request.params.id),
+      Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
+      mime,
+      response.locals.requestId,
+    ));
+  });
+  router.get('/reimbursements/:id/receipt', async (request, response) => {
+    const file = await service.downloadReimbursementReceipt(response.locals.actor, id.parse(request.params.id));
+    response.set({ 'Content-Type': file.mime, 'X-Content-Type-Options': 'nosniff' });
+    response.send(file.bytes);
+  });
   router.get('/:id', async (request, response) => {
     response.json(await service.detail(response.locals.actor, id.parse(request.params.id)));
   });

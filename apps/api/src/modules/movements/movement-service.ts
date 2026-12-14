@@ -3,6 +3,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { hasTenantPermission } from '../auth/auth-repository.js';
 import type { Actor } from '../auth/auth-service.js';
+import type { PrivateStorage } from '../files/private-storage.js';
 import type { SyncOperation } from '../sync/sync-service.js';
 import { createMovement, fuelTotalAmount, partItemsTotal } from './movement-input.js';
 import type { CreateMovement, FuelRecordFilters, MovementFilters, PatchMovement } from './movement-input.js';
@@ -916,7 +917,7 @@ function handleWriteError(error: unknown): never {
   throw error;
 }
 
-export function createMovementService(db: PrismaClient) {
+export function createMovementService(db: PrismaClient, storage?: PrivateStorage) {
   return {
     async syncSnapshot(actor: Actor) {
       const all = await canReadAll(db, actor);
@@ -1133,6 +1134,9 @@ export function createMovementService(db: PrismaClient) {
           reimbursedOn: dateOnly(h.reimbursedOn),
           reference: h.reference,
           notes: h.notes,
+          hasReceipt: Boolean(h.receiptMime),
+          receiptMime: h.receiptMime,
+          receiptSize: h.receiptSize,
           movementCount: h._count.movements,
           createdAt: h.createdAt.toISOString(),
         })),
@@ -1202,6 +1206,56 @@ export function createMovementService(db: PrismaClient) {
 
         return { id: created.id, amount: total.toFixed(2), movementCount: uniqueIds.length };
       });
+    },
+
+    async uploadReimbursementReceipt(actor: Actor, reimbursementId: string, bytes: Buffer, mime: string, requestId: string) {
+      if (!storage) throw new MovementError(503, 'MOVEMENT_ATTACHMENT_UNAVAILABLE', 'El almacenamiento de comprobantes no está disponible.');
+      const allowed = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+      if (!allowed.has(mime)) throw invalid('Formato no permitido. Usa PDF, JPEG, PNG o WebP.');
+      if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw invalid('El comprobante debe pesar entre 1 byte y 4 MiB.');
+
+      return db.$transaction(async (tx) => {
+        await authorize(tx, actor, movementPermissions.manage);
+        const existing = await tx.userReimbursement.findUnique({
+          where: { companyId_id: { companyId: actor.companyId, id: reimbursementId } },
+          select: { id: true },
+        });
+        if (!existing) throw missing();
+
+        const checksum = createHash('sha256').update(bytes).digest('hex');
+        await storage.write(actor.companyId, reimbursementId, bytes);
+        await tx.userReimbursement.update({
+          where: { companyId_id: { companyId: actor.companyId, id: reimbursementId } },
+          data: { receiptMime: mime, receiptSize: bytes.length, receiptChecksum: checksum },
+        });
+        await tx.auditLog.create({
+          data: {
+            companyId: actor.companyId,
+            actorId: actor.userId,
+            action: 'USER_REIMBURSEMENT_RECEIPT_UPLOADED',
+            entityType: 'user-reimbursement',
+            entityId: reimbursementId,
+            requestId,
+          },
+        });
+        return { id: reimbursementId, mime, size: bytes.length };
+      });
+    },
+
+    async downloadReimbursementReceipt(actor: Actor, reimbursementId: string) {
+      if (!storage) throw new MovementError(503, 'MOVEMENT_ATTACHMENT_UNAVAILABLE', 'El almacenamiento de comprobantes no está disponible.');
+      const all = await canReadAll(db, actor);
+      if (!all && !await hasTenantPermission(db, actor, movementPermissions.readOwn)) throw denied();
+
+      const existing = await db.userReimbursement.findUnique({
+        where: { companyId_id: { companyId: actor.companyId, id: reimbursementId } },
+        select: { id: true, userId: true, receiptMime: true },
+      });
+      if (!existing || !existing.receiptMime) throw missing();
+      if (!all && existing.userId !== actor.userId) throw denied();
+
+      const bytes = await storage.read(actor.companyId, reimbursementId);
+      return { bytes, mime: existing.receiptMime };
     },
 
     async void(actor: Actor, id: string, input: { expectedVersion: number; reason: string }, requestId: string) {

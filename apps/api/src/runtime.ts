@@ -55,7 +55,7 @@ export function createRuntimeApp(env: NodeJS.ProcessEnv = process.env) {
 
   const catalogs = database ? createCatalogService(database) : undefined;
   const vehicles = database ? createVehicleService(database) : undefined;
-  const movements = database ? createMovementService(database) : undefined;
+  const movements = database ? createMovementService(database, privateStorage) : undefined;
   const sync = database && catalogs && vehicles && movements
     ? createSyncService(database, catalogs, vehicles, {
       CREATE_MOVEMENT: (tx, actor, operation, requestId) => movements.createFromSync(tx, actor, operation, requestId),

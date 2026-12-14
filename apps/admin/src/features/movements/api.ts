@@ -21,6 +21,9 @@ export type ReimbursementsResponse = {
     reimbursedOn: string;
     reference: string | null;
     notes: string | null;
+    hasReceipt?: boolean;
+    receiptMime?: string | null;
+    receiptSize?: number | null;
     movementCount: number;
     createdAt: string;
   }[];
@@ -203,6 +206,12 @@ export const movementApi = {
     method: 'POST',
     body,
   }),
+  uploadReimbursementReceipt: (id: string, file: File) =>
+    authenticatedRequest<{ id: string; mime: string; size: number }>(`/movements/reimbursements/${encodeURIComponent(id)}/receipt`, {
+      body: file,
+    }),
+  downloadReimbursementReceipt: (id: string) =>
+    authenticatedRequest<Blob>(`/movements/reimbursements/${encodeURIComponent(id)}/receipt`, { download: true }),
   detail: (id: string) => authenticatedRequest<Movement>(`/movements/${encodeURIComponent(id)}`),
   create: (id: string, input: MovementInput) => authenticatedRequest<Movement>('/movements', {
     body: { id, ...input },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, HandCoins } from 'lucide-react';
+import { CheckCircle2, Download, HandCoins, Upload } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Avatar } from '../../components/ui/avatar';
 import { Badge } from '../../components/ui/badge';
@@ -102,6 +102,12 @@ export function ReimbursementsPanel({
       return;
     }
     const form = new FormData(event.currentTarget);
+    const file = form.get('receipt');
+    const receiptFile = file instanceof File && file.size > 0 ? file : null;
+    if (receiptFile && receiptFile.size > 4 * 1024 * 1024) {
+      setError('El comprobante supera los 4 MiB.');
+      return;
+    }
     setBusy(true);
     setError('');
     setMessage('');
@@ -114,13 +120,50 @@ export function ReimbursementsPanel({
         reference: String(form.get('reference') ?? '').trim() || null,
         notes: String(form.get('notes') ?? '').trim() || null,
       });
+      if (receiptFile) {
+        await movementApi.uploadReimbursementReceipt(result.id, receiptFile);
+      }
       setSelectedIds([]);
-      setMessage(`Devolución registrada por Bs ${result.amount} (${result.movementCount} movimiento(s)). Los egresos no fueron duplicados.`);
+      setMessage(`Devolución registrada por Bs ${result.amount} (${result.movementCount} movimiento(s))${receiptFile ? ' con comprobante adjunto' : ''}.`);
       await load();
     } catch (failure) {
       fail(failure);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function uploadReceiptLater(reimbursementId: string, file: File) {
+    if (file.size > 4 * 1024 * 1024) {
+      setError('El comprobante supera los 4 MiB.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await movementApi.uploadReimbursementReceipt(reimbursementId, file);
+      setMessage('Comprobante de devolución adjuntado.');
+      await load();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadReceipt(id: string, mime?: string | null) {
+    try {
+      const blob = await movementApi.downloadReimbursementReceipt(id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const ext = mime?.split('/')[1] ?? 'bin';
+      link.href = url;
+      link.download = `reembolso-${id.slice(0, 8)}.${ext}`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      fail(failure);
     }
   }
 
@@ -203,6 +246,10 @@ export function ReimbursementsPanel({
                 <div className="space-y-1.5">
                   <Label htmlFor="rmb-notes">Notas</Label>
                   <Input id="rmb-notes" name="notes" maxLength={500} placeholder="Opcional" />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                  <Label htmlFor="rmb-receipt">Comprobante de devolución (PDF, JPG, PNG o WebP · máx. 4 MiB, opcional)</Label>
+                  <Input id="rmb-receipt" name="receipt" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy} />
                 </div>
                 <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-4">
                   <Button type="button" variant="outline" onClick={() => setSelectedIds([])}>Cancelar</Button>
@@ -291,6 +338,7 @@ export function ReimbursementsPanel({
                   <TableHead>Método</TableHead>
                   <TableHead>Referencia</TableHead>
                   <TableHead>Egresos</TableHead>
+                  <TableHead>Comprobante</TableHead>
                   <TableHead className="text-right">Devuelto (BOB)</TableHead>
                 </TableRow>
               </TableHeader>
@@ -302,6 +350,32 @@ export function ReimbursementsPanel({
                     <TableCell>{h.paymentMethod.name}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">{h.reference ?? '—'}</TableCell>
                     <TableCell><Badge variant="secondary">{h.movementCount}</Badge></TableCell>
+                    <TableCell>
+                      {h.hasReceipt ? (
+                        <Button size="sm" variant="outline" onClick={() => void downloadReceipt(h.id, h.receiptMime)}>
+                          <Download className="size-3.5" />
+                          Descargar
+                        </Button>
+                      ) : canManage ? (
+                        <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs font-medium hover:bg-accent">
+                          <Upload className="size-3.5" />
+                          Adjuntar
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept="application/pdf,image/jpeg,image/png,image/webp"
+                            disabled={busy}
+                            onChange={(e) => {
+                              const f = e.currentTarget.files?.[0];
+                              e.currentTarget.value = '';
+                              if (f) void uploadReceiptLater(h.id, f);
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">Bs {h.amount}</TableCell>
                   </TableRow>
                 ))}

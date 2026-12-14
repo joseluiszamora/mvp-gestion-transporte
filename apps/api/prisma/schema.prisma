@@ -1027,6 +1027,9 @@ model UserReimbursement {
   reimbursedOn    DateTime @map("reimbursed_on") @db.Date
   reference       String?
   notes           String?
+  receiptMime     String?  @map("receipt_mime")
+  receiptSize     Int?     @map("receipt_size")
+  receiptChecksum String?  @map("receipt_checksum") @db.Char(64)
   createdBy       String   @map("created_by") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
