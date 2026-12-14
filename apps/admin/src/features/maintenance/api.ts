@@ -130,6 +130,59 @@ export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
   CANCELLED: 'Cancelado',
 };
 
+export type FaultSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type OperationalAvailability = 'OPERATIONAL' | 'LIMITED' | 'OUT_OF_SERVICE';
+export type FaultReportStatus =
+  | 'REPORTED'
+  | 'EVALUATING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'LINKED_TO_ORDER'
+  | 'RESOLVED'
+  | 'CLOSED';
+
+export type FaultReport = {
+  id: string;
+  reportedAt: string;
+  odometerKm: number | null;
+  gpsLat: string | null;
+  gpsLng: string | null;
+  gpsLabel: string | null;
+  description: string;
+  severity: FaultSeverity;
+  availability: OperationalAvailability;
+  tripReference: string | null;
+  observations: string | null;
+  status: FaultReportStatus;
+  vehicle: { id: string; code: string; plate: string; brand: string; model: string };
+  category: { id: string; name: string } | null;
+  order: { id: string; title: string; status: MaintenanceStatus } | null;
+  reporter: { id: string; name: string; emailNormalized: string };
+};
+
+export const faultSeverityLabels: Record<FaultSeverity, string> = {
+  LOW: 'Bajo',
+  MEDIUM: 'Medio',
+  HIGH: 'Alto',
+  CRITICAL: 'Crítico',
+};
+
+export const availabilityLabels: Record<OperationalAvailability, string> = {
+  OPERATIONAL: 'Operativo',
+  LIMITED: 'Con restricción',
+  OUT_OF_SERVICE: 'Fuera de servicio',
+};
+
+export const faultStatusLabels: Record<FaultReportStatus, string> = {
+  REPORTED: 'Reportado',
+  EVALUATING: 'En evaluación',
+  APPROVED: 'Aprobado',
+  REJECTED: 'Rechazado',
+  LINKED_TO_ORDER: 'Vinculado a orden',
+  RESOLVED: 'Resuelto',
+  CLOSED: 'Cerrado',
+};
+
 export const maintenanceApi = {
   alerts: (includeSuspended = false) =>
     authenticatedRequest<{ data: MaintenanceAlert[] }>(`/maintenance/alerts?includeSuspended=${includeSuspended}`),
@@ -171,4 +224,17 @@ export const maintenanceApi = {
       reference?: string | null;
     },
   ) => authenticatedRequest<MaintenanceOrder>(`/maintenance/orders/${encodeURIComponent(id)}/complete`, { method: 'POST', body }),
+  faultReports: () => authenticatedRequest<{ data: FaultReport[] }>('/maintenance/fault-reports'),
+  createFaultReport: (body: Record<string, unknown>) =>
+    authenticatedRequest<FaultReport>('/maintenance/fault-reports', { method: 'POST', body }),
+  updateFaultReport: (id: string, body: Record<string, unknown>) =>
+    authenticatedRequest<FaultReport>(`/maintenance/fault-reports/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  createOrderFromFaults: (body: {
+    faultIds: string[];
+    title?: string;
+    workshopId?: string | null;
+    maintenanceTypeId?: string | null;
+    serviceDate: string;
+    notes?: string | null;
+  }) => authenticatedRequest<MaintenanceOrder>('/maintenance/fault-reports/create-order', { method: 'POST', body }),
 };

@@ -7,10 +7,13 @@ import { vehiclePermissions } from '../vehicles/vehicle-input.js';
 import type {
   AssignTemplateInput,
   CompleteOrderInput,
+  CreateFaultReportInput,
   CreateOrderInput,
   CreatePlanInput,
   CreateTemplateInput,
   CreateWorkshopInput,
+  GroupFaultsToOrderInput,
+  UpdateFaultReportInput,
   UpdateOrderInput,
   UpdatePlanInput,
   UpdateTemplateInput,
@@ -770,6 +773,202 @@ export function createMaintenanceService(db: PrismaClient) {
 
       const rank = { OVERDUE: 0, DUE_SOON: 1, IN_PROGRESS: 2, SCHEDULED: 3, OK: 4, SUSPENDED: 5 };
       return alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
+    },
+
+    async listFaultReports(
+      actor: Actor,
+      filters: { vehicleId?: string; status?: 'REPORTED' | 'EVALUATING' | 'APPROVED' | 'REJECTED' | 'LINKED_TO_ORDER' | 'RESOLVED' | 'CLOSED'; severity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' },
+    ) {
+      const readAll = await hasTenantPermission(db, actor, vehiclePermissions.readAll);
+      if (!readAll && !await hasTenantPermission(db, actor, vehiclePermissions.readAssigned)) {
+        throw forbidden();
+      }
+      const rows = await db.faultReport.findMany({
+        where: {
+          companyId: actor.companyId,
+          ...(readAll ? {} : { reportedBy: actor.userId }),
+          ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
+          ...(filters.severity ? { severity: filters.severity } : {}),
+        },
+        orderBy: [{ reportedAt: 'desc' }],
+        take: 150,
+        include: {
+          vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
+          category: { select: { id: true, name: true } },
+          order: { select: { id: true, title: true, status: true } },
+        },
+      });
+      const reporterIds = [...new Set(rows.map((r) => r.reportedBy))];
+      const users = reporterIds.length
+        ? await db.user.findMany({ where: { id: { in: reporterIds } }, select: { id: true, name: true, emailNormalized: true } })
+        : [];
+      const userMap = new Map(users.map((u) => [u.id, u]));
+      return rows.map((row) => ({
+        id: row.id,
+        reportedAt: row.reportedAt.toISOString(),
+        odometerKm: row.odometerKm,
+        gpsLat: row.gpsLat?.toString() ?? null,
+        gpsLng: row.gpsLng?.toString() ?? null,
+        gpsLabel: row.gpsLabel,
+        description: row.description,
+        severity: row.severity,
+        availability: row.availability,
+        tripReference: row.tripReference,
+        observations: row.observations,
+        status: row.status,
+        vehicle: row.vehicle,
+        category: row.category,
+        order: row.order,
+        reporter: userMap.get(row.reportedBy) ?? { id: row.reportedBy, name: 'Usuario', emailNormalized: '' },
+      }));
+    },
+
+    async createFaultReport(actor: Actor, input: CreateFaultReportInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        const readAll = await hasTenantPermission(tx, actor, vehiclePermissions.readAll);
+        const readAssigned = await hasTenantPermission(tx, actor, vehiclePermissions.readAssigned);
+        if (!readAll && !readAssigned) throw forbidden();
+
+        const vehicle = await tx.vehicle.findUnique({
+          where: { companyId_id: { companyId: actor.companyId, id: input.vehicleId } },
+          select: { id: true },
+        });
+        if (!vehicle) throw invalid('Vehículo no encontrado.');
+
+        if (!readAll) {
+          const assigned = await tx.vehicleUser.findFirst({
+            where: { companyId: actor.companyId, vehicleId: input.vehicleId, userId: actor.userId, revokedAt: null },
+            select: { id: true },
+          });
+          if (!assigned) throw forbidden();
+        }
+
+        const row = await tx.faultReport.create({
+          data: {
+            companyId: actor.companyId,
+            vehicleId: input.vehicleId,
+            reportedBy: actor.userId,
+            categoryId: input.categoryId ?? null,
+            odometerKm: input.odometerKm ?? null,
+            gpsLat: input.gpsLat != null ? new Prisma.Decimal(input.gpsLat.toFixed(7)) : null,
+            gpsLng: input.gpsLng != null ? new Prisma.Decimal(input.gpsLng.toFixed(7)) : null,
+            gpsLabel: input.gpsLabel ?? null,
+            description: input.description,
+            severity: input.severity,
+            availability: input.availability,
+            tripReference: input.tripReference ?? null,
+            observations: input.observations ?? null,
+          },
+          include: {
+            vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
+            category: { select: { id: true, name: true } },
+            order: { select: { id: true, title: true, status: true } },
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'FAULT_REPORT_CREATED', entityType: 'fault-report', entityId: row.id, requestId },
+        });
+        return {
+          ...row,
+          reportedAt: row.reportedAt.toISOString(),
+          gpsLat: row.gpsLat?.toString() ?? null,
+          gpsLng: row.gpsLng?.toString() ?? null,
+        };
+      });
+    },
+
+    async updateFaultReport(actor: Actor, id: string, input: UpdateFaultReportInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const existing = await tx.faultReport.findUnique({ where: { companyId_id: { companyId: actor.companyId, id } } });
+        if (!existing) throw notFound('Reporte de falla no encontrado.');
+
+        const row = await tx.faultReport.update({
+          where: { companyId_id: { companyId: actor.companyId, id } },
+          data: {
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.severity !== undefined ? { severity: input.severity } : {}),
+            ...(input.availability !== undefined ? { availability: input.availability } : {}),
+            ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+            ...(input.observations !== undefined ? { observations: input.observations } : {}),
+          },
+          include: {
+            vehicle: { select: { id: true, code: true, plate: true, brand: true, model: true } },
+            category: { select: { id: true, name: true } },
+            order: { select: { id: true, title: true, status: true } },
+          },
+        });
+        await tx.auditLog.create({
+          data: { companyId: actor.companyId, actorId: actor.userId, action: 'FAULT_REPORT_UPDATED', entityType: 'fault-report', entityId: row.id, requestId },
+        });
+        return {
+          ...row,
+          reportedAt: row.reportedAt.toISOString(),
+          gpsLat: row.gpsLat?.toString() ?? null,
+          gpsLng: row.gpsLng?.toString() ?? null,
+        };
+      });
+    },
+
+    async createOrderFromFaults(actor: Actor, input: GroupFaultsToOrderInput, requestId: string) {
+      return db.$transaction(async (tx) => {
+        await requireManage(tx, actor);
+        const uniqueIds = [...new Set(input.faultIds)];
+        const faults = await tx.faultReport.findMany({
+          where: { companyId: actor.companyId, id: { in: uniqueIds } },
+          include: { category: { select: { id: true, name: true } } },
+        });
+        if (faults.length !== uniqueIds.length) throw invalid('Uno o más reportes de falla no fueron encontrados.');
+        const vehicleIds = new Set(faults.map((f) => f.vehicleId));
+        if (vehicleIds.size !== 1) throw invalid('Solo puedes agrupar reportes de falla que pertenezcan al mismo vehículo.');
+        if (faults.some((f) => f.orderId !== null)) throw invalid('Uno o más reportes ya están vinculados a una orden de trabajo.');
+
+        const vehicleId = faults[0].vehicleId;
+        const maxKm = faults.reduce<number | null>((acc, f) => (f.odometerKm != null && (acc == null || f.odometerKm > acc) ? f.odometerKm : acc), null);
+        const combinedDiagnosis = faults.map((f, i) => `${i + 1}. ${f.category ? `[${f.category.name}] ` : ''}${f.description}`).join('\n');
+        const defaultTitle = faults.length === 1
+          ? `Reparación: ${faults[0].category?.name ?? faults[0].description.slice(0, 60)}`
+          : `Reparación agrupada (${faults.length} fallas)`;
+
+        const order = await tx.maintenanceOrder.create({
+          data: {
+            companyId: actor.companyId,
+            vehicleId,
+            workshopId: input.workshopId ?? null,
+            categoryId: faults[0].categoryId ?? null,
+            maintenanceTypeId: input.maintenanceTypeId ?? null,
+            type: 'CORRECTIVE',
+            status: 'SCHEDULED',
+            title: input.title ?? defaultTitle,
+            diagnosis: combinedDiagnosis.slice(0, 1000),
+            serviceDate: input.serviceDate,
+            odometerKm: maxKm,
+            laborCost: new Prisma.Decimal(0),
+            notes: input.notes ?? null,
+            createdBy: actor.userId,
+          },
+          include: orderInclude,
+        });
+
+        await tx.faultReport.updateMany({
+          where: { companyId: actor.companyId, id: { in: uniqueIds } },
+          data: { orderId: order.id, status: 'LINKED_TO_ORDER' },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            companyId: actor.companyId,
+            actorId: actor.userId,
+            action: 'MAINTENANCE_ORDER_FROM_FAULTS',
+            entityType: 'maintenance-order',
+            entityId: order.id,
+            requestId,
+            reason: `Agrupados ${uniqueIds.length} reporte(s) de falla`,
+          },
+        });
+        return orderJson(order);
+      });
     },
   };
 }

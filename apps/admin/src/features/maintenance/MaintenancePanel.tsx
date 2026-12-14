@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
   Bell,
   Calendar,
@@ -40,6 +41,7 @@ import {
 } from './api';
 import type {
   AlertSeverity,
+  FaultReport,
   MaintenanceAlert,
   MaintenanceOrder,
   MaintenancePlan,
@@ -47,9 +49,10 @@ import type {
   Workshop,
   WorkshopKind,
 } from './api';
+import { FaultReportsTab } from './FaultReportsTab';
 import { MaintenanceCalendar } from './MaintenanceCalendar';
 
-type TabId = 'alerts' | 'orders' | 'plans' | 'calendar' | 'workshops';
+type TabId = 'alerts' | 'faults' | 'orders' | 'plans' | 'calendar' | 'workshops';
 
 function alertBadgeVariant(severity: AlertSeverity): 'destructive' | 'warning' | 'success' | 'secondary' | 'outline' {
   if (severity === 'OVERDUE') return 'destructive';
@@ -80,6 +83,7 @@ export function MaintenancePanel({
 }) {
   const [tab, setTab] = useState<TabId>('alerts');
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
+  const [faults, setFaults] = useState<FaultReport[]>([]);
   const [orders, setOrders] = useState<MaintenanceOrder[]>([]);
   const [plans, setPlans] = useState<MaintenancePlan[]>([]);
   const [templates, setTemplates] = useState<MaintenanceTemplate[]>([]);
@@ -119,8 +123,9 @@ export function MaintenancePanel({
     setBusy(true);
     setError('');
     try {
-      const [a, o, p, t, w, v, cats, u] = await Promise.all([
+      const [a, f, o, p, t, w, v, cats, u] = await Promise.all([
         maintenanceApi.alerts(withSuspended),
+        maintenanceApi.faultReports(),
         maintenanceApi.orders(),
         maintenanceApi.plans(true),
         maintenanceApi.templates(),
@@ -130,6 +135,7 @@ export function MaintenancePanel({
         movementApi.users(),
       ]);
       setAlerts(a.data);
+      setFaults(f.data);
       setOrders(o.data);
       setPlans(p.data);
       setTemplates(t.data);
@@ -373,8 +379,11 @@ export function MaintenancePanel({
   const dueSoonCount = alerts.filter((a) => a.severity === 'DUE_SOON').length;
   const openOrdersCount = orders.filter((o) => o.status === 'SCHEDULED' || o.status === 'IN_PROGRESS').length;
 
+  const openFaultsCount = faults.filter((f) => f.status === 'REPORTED' || f.status === 'EVALUATING').length;
+
   const tabs: { id: TabId; label: string; icon: typeof Bell; badge?: number }[] = [
     { id: 'alerts', label: 'Alertas', icon: Bell, badge: overdueCount + dueSoonCount },
+    { id: 'faults', label: 'Fallas y averías', icon: AlertOctagon, badge: openFaultsCount },
     { id: 'orders', label: 'Órdenes', icon: ClipboardList, badge: openOrdersCount },
     { id: 'plans', label: 'Planes y plantillas', icon: CalendarClock },
     { id: 'calendar', label: 'Calendario', icon: Calendar },
@@ -566,6 +575,21 @@ export function MaintenancePanel({
             )}
           </CardContent>
         </Card>
+      )}
+
+      {tab === 'faults' && (
+        <FaultReportsTab
+          faults={faults}
+          vehicles={vehicles}
+          categories={categories}
+          workshops={workshops}
+          maintenanceTypes={maintenanceTypes}
+          manage={manage}
+          busy={busy}
+          onReload={() => loadAll()}
+          onError={fail}
+          onSuccess={(msg) => { setError(''); setMessage(msg); }}
+        />
       )}
 
       {tab === 'orders' && (

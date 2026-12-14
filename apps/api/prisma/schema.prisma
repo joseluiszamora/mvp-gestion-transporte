@@ -44,8 +44,9 @@ model Company {
   maintenanceTypes      MaintenanceTypeCatalog[]
   maintenanceTemplates  MaintenanceTemplate[]
   maintenancePlans      MaintenancePlan[]
-  maintenanceOrders MaintenanceOrder[]
-  maintenanceParts  MaintenancePart[]
+  maintenanceOrders     MaintenanceOrder[]
+  maintenanceParts      MaintenancePart[]
+  faultReports          FaultReport[]
 
   @@map("companies")
 }
@@ -553,6 +554,7 @@ model Vehicle {
   odometer           VehicleOdometerLog[]
   maintenancePlans   MaintenancePlan[]
   maintenanceOrders  MaintenanceOrder[]
+  faultReports       FaultReport[]
   financialMovements FinancialMovement[]
 
   @@unique([companyId, id])
@@ -802,6 +804,7 @@ model MaintenanceOrder {
   plan            MaintenancePlan?        @relation(fields: [companyId, planId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   movement FinancialMovement? @relation(fields: [companyId, movementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   parts    MaintenancePart[]
+  faults   FaultReport[]
 
   @@unique([companyId, id])
   @@index([companyId, vehicleId, serviceDate])
@@ -838,6 +841,7 @@ model MaintenanceCategory {
 
   company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   orders  MaintenanceOrder[]
+  faults  FaultReport[]
 
   @@unique([companyId, id])
   @@index([companyId, active, id])
@@ -881,4 +885,60 @@ model MaintenanceTemplate {
   @@unique([companyId, id])
   @@index([companyId, active, name])
   @@map("maintenance_templates")
+}
+
+enum FaultSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum OperationalAvailability {
+  OPERATIONAL
+  LIMITED
+  OUT_OF_SERVICE
+}
+
+enum FaultReportStatus {
+  REPORTED
+  EVALUATING
+  APPROVED
+  REJECTED
+  LINKED_TO_ORDER
+  RESOLVED
+  CLOSED
+}
+
+model FaultReport {
+  id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String                  @map("company_id") @db.Uuid
+  vehicleId         String                  @map("vehicle_id") @db.Uuid
+  reportedBy        String                  @map("reported_by") @db.Uuid
+  categoryId        String?                 @map("category_id") @db.Uuid
+  orderId           String?                 @map("order_id") @db.Uuid
+  reportedAt        DateTime                @default(now()) @map("reported_at") @db.Timestamptz(3)
+  odometerKm        Int?                    @map("odometer_km")
+  gpsLat            Decimal?                @map("gps_lat") @db.Decimal(10, 7)
+  gpsLng            Decimal?                @map("gps_lng") @db.Decimal(10, 7)
+  gpsLabel          String?                 @map("gps_label")
+  description       String
+  severity          FaultSeverity           @default(MEDIUM)
+  availability      OperationalAvailability @default(OPERATIONAL)
+  tripReference     String?                 @map("trip_reference")
+  observations      String?
+  status            FaultReportStatus       @default(REPORTED)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle  Vehicle              @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  category MaintenanceCategory? @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  order    MaintenanceOrder?    @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, status, severity, reportedAt])
+  @@index([companyId, vehicleId, reportedAt])
+  @@index([companyId, orderId])
+  @@map("fault_reports")
 }

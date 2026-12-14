@@ -103,6 +103,49 @@ export const assignTemplateInput = z.strictObject({
   vehicleIds: z.array(uuid).min(1).max(100),
 });
 
+export const faultSeverity = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+export const operationalAvailability = z.enum(['OPERATIONAL', 'LIMITED', 'OUT_OF_SERVICE']);
+export const faultReportStatus = z.enum([
+  'REPORTED',
+  'EVALUATING',
+  'APPROVED',
+  'REJECTED',
+  'LINKED_TO_ORDER',
+  'RESOLVED',
+  'CLOSED',
+]);
+
+export const createFaultReportInput = z.strictObject({
+  vehicleId: uuid,
+  categoryId: uuid.nullable().optional(),
+  odometerKm: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  gpsLat: z.number().min(-90).max(90).nullable().optional(),
+  gpsLng: z.number().min(-180).max(180).nullable().optional(),
+  gpsLabel: z.string().trim().min(1).max(200).nullable().optional(),
+  description: z.string().trim().min(3).max(2000),
+  severity: faultSeverity.default('MEDIUM'),
+  availability: operationalAvailability.default('OPERATIONAL'),
+  tripReference: z.string().trim().min(1).max(150).nullable().optional(),
+  observations: z.string().trim().min(1).max(1000).nullable().optional(),
+});
+
+export const updateFaultReportInput = z.strictObject({
+  status: faultReportStatus.optional(),
+  severity: faultSeverity.optional(),
+  availability: operationalAvailability.optional(),
+  categoryId: uuid.nullable().optional(),
+  observations: z.string().trim().min(1).max(1000).nullable().optional(),
+}).refine((value) => Object.keys(value).length > 0, 'Indica al menos un campo para actualizar.');
+
+export const groupFaultsToOrderInput = z.strictObject({
+  faultIds: z.array(uuid).min(1).max(50),
+  title: z.string().trim().min(1).max(180).optional(),
+  workshopId: uuid.nullable().optional(),
+  maintenanceTypeId: uuid.nullable().optional(),
+  serviceDate: businessDate,
+  notes: z.string().trim().min(1).max(1000).nullable().optional(),
+});
+
 export const maintenancePartInput = z.strictObject({
   name: z.string().trim().min(1).max(160),
   brand: z.string().trim().min(1).max(100).nullable().optional(),
@@ -175,6 +218,9 @@ export type UpdatePlanInput = z.output<typeof updatePlanInput>;
 export type CreateTemplateInput = z.output<typeof createTemplateInput>;
 export type UpdateTemplateInput = z.output<typeof updateTemplateInput>;
 export type AssignTemplateInput = z.output<typeof assignTemplateInput>;
+export type CreateFaultReportInput = z.output<typeof createFaultReportInput>;
+export type UpdateFaultReportInput = z.output<typeof updateFaultReportInput>;
+export type GroupFaultsToOrderInput = z.output<typeof groupFaultsToOrderInput>;
 export type CreateOrderInput = z.output<typeof createOrderInput>;
 export type UpdateOrderInput = z.output<typeof updateOrderInput>;
 export type CompleteOrderInput = z.output<typeof completeOrderInput>;

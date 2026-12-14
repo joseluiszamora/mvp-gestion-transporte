@@ -5,12 +5,17 @@ import type { AuthService } from '../auth/auth-service.js';
 import {
   assignTemplateInput,
   completeOrderInput,
+  createFaultReportInput,
   createOrderInput,
   createPlanInput,
   createTemplateInput,
   createWorkshopInput,
+  faultReportStatus,
+  faultSeverity,
+  groupFaultsToOrderInput,
   maintenanceStatus,
   maintenanceType,
+  updateFaultReportInput,
   updateOrderInput,
   updatePlanInput,
   updateTemplateInput,
@@ -129,6 +134,32 @@ export function createMaintenanceRouter(
     guardWeb(request, origins);
     const input = completeOrderInput.parse(request.body);
     response.json(await service.completeOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.get('/fault-reports', async (request, response) => {
+    const query = z.strictObject({
+      vehicleId: id.optional(),
+      status: faultReportStatus.optional(),
+      severity: faultSeverity.optional(),
+    }).parse(request.query);
+    response.json({ data: await service.listFaultReports(response.locals.actor, query) });
+  });
+
+  router.post('/fault-reports', body, async (request, response) => {
+    const input = createFaultReportInput.parse(request.body);
+    response.status(201).json(await service.createFaultReport(response.locals.actor, input, response.locals.requestId));
+  });
+
+  router.patch('/fault-reports/:id', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = updateFaultReportInput.parse(request.body);
+    response.json(await service.updateFaultReport(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
+  });
+
+  router.post('/fault-reports/create-order', body, async (request, response) => {
+    guardWeb(request, origins);
+    const input = groupFaultsToOrderInput.parse(request.body);
+    response.status(201).json(await service.createOrderFromFaults(response.locals.actor, input, response.locals.requestId));
   });
 
   router.use(maintenanceErrors);
