@@ -43,7 +43,7 @@ export function createThemeRouter(auth: AuthService, prisma: PrismaClient, origi
         orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
       }),
       prisma.companyUser.findUnique({
-        where: { id: actor.companyUserId },
+        where: { companyId_userId: { companyId: actor.companyId, userId: actor.userId } },
         select: { preferredThemeId: true },
       }),
     ]);
@@ -60,7 +60,7 @@ export function createThemeRouter(auth: AuthService, prisma: PrismaClient, origi
     const actor = response.locals.actor;
     const { preferredThemeId } = preferenceSchema.parse(request.body);
     await prisma.companyUser.update({
-      where: { id: actor.companyUserId },
+      where: { companyId_userId: { companyId: actor.companyId, userId: actor.userId } },
       data: { preferredThemeId },
     });
     response.json({ preferredThemeId });
