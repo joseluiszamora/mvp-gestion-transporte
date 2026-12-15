@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../main.dart' show appThemeMode, setAppThemeMode;
 import '../vehicles/vehicle_screen.dart';
 import '../maintenance/fault_report_screen.dart';
 import '../movements/movement_screen.dart';
@@ -312,6 +313,65 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                     ),
                   ],
                   if (state.error != null) _Notice(state.error!),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Apariencia',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          ValueListenableBuilder<ThemeMode>(
+                            valueListenable: appThemeMode,
+                            builder: (context, mode, _) =>
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: SegmentedButton<ThemeMode>(
+                                    showSelectedIcon: false,
+                                    segments: const [
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.system,
+                                        icon: Icon(
+                                          Icons.brightness_auto_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text('Sistema'),
+                                      ),
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.light,
+                                        icon: Icon(
+                                          Icons.light_mode_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text('Claro'),
+                                      ),
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.dark,
+                                        icon: Icon(
+                                          Icons.dark_mode_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text('Oscuro'),
+                                      ),
+                                    ],
+                                    selected: {mode},
+                                    onSelectionChanged: (selection) {
+                                      unawaited(
+                                        setAppThemeMode(selection.first),
+                                      );
+                                    },
+                                  ),
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   if (state.phase == AuthPhase.offline) ...[
                     OutlinedButton.icon(

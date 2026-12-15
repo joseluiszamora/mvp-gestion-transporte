@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'core/sync/local_database.dart';
 import 'core/sync/sync_engine.dart';
@@ -9,7 +10,44 @@ import 'features/auth/auth_cubit.dart';
 import 'features/auth/auth_data.dart';
 import 'features/auth/auth_screen.dart';
 
-void main() => runApp(const GestionTransporteApp());
+const _themeStorageKey = 'goliat_theme_mode_v1';
+const _themeStorage = FlutterSecureStorage();
+final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(
+  ThemeMode.system,
+);
+
+Future<void> loadAppThemeMode() async {
+  try {
+    final saved = await _themeStorage.read(key: _themeStorageKey);
+    appThemeMode.value = switch (saved) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  } catch (_) {
+    appThemeMode.value = ThemeMode.system;
+  }
+}
+
+Future<void> setAppThemeMode(ThemeMode mode) async {
+  appThemeMode.value = mode;
+  final serialized = switch (mode) {
+    ThemeMode.light => 'light',
+    ThemeMode.dark => 'dark',
+    ThemeMode.system => 'system',
+  };
+  try {
+    await _themeStorage.write(key: _themeStorageKey, value: serialized);
+  } catch (_) {
+    // Ignore storage errors in tests or unsupported platforms.
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadAppThemeMode();
+  runApp(const GestionTransporteApp());
+}
 
 class GestionTransporteApp extends StatelessWidget {
   const GestionTransporteApp({super.key});
@@ -181,52 +219,58 @@ class GestionTransporteApp extends StatelessWidget {
         !endpoint.hasFragment &&
         (endpoint.scheme == 'https' ||
             (kDebugMode && endpoint.scheme == 'http'));
-    return MaterialApp(
-      title: 'GOLIAT',
-      debugShowCheckedModeBanner: false,
-      theme: _buildTheme(Brightness.light),
-      darkTheme: _buildTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
-      home: valid
-          ? BlocProvider(
-              create: (_) {
-                final api = AuthApi(endpoint);
-                final database = SyncDatabase.open();
-                final sync = SyncEngine(
-                  api: api,
-                  store: SyncStore(
-                    database,
-                    EncryptedPayloadCodec(const SecureSyncKeyStore()),
-                  ),
-                  endpoint: endpoint,
-                  deviceIdentity: DeviceIdentity(endpoint, const SecureDeviceIdStore()),
-                );
-                return AuthCubit(
-                  api,
-                  SessionStorage(endpoint),
-                  OfflineAccess(),
-                  syncEngine: sync,
-                )..restore();
-              },
-              child: const AuthScreen(),
-            )
-          : Scaffold(
-              appBar: AppBar(title: const Text('Gestión de Transporte')),
-              body: const SafeArea(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Entorno de desarrollo'),
-                        Text('Configura API_BASE_URL para iniciar sesión.'),
-                      ],
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'GOLIAT',
+        debugShowCheckedModeBanner: false,
+        theme: _buildTheme(Brightness.light),
+        darkTheme: _buildTheme(Brightness.dark),
+        themeMode: mode,
+        home: valid
+            ? BlocProvider(
+                create: (_) {
+                  final api = AuthApi(endpoint);
+                  final database = SyncDatabase.open();
+                  final sync = SyncEngine(
+                    api: api,
+                    store: SyncStore(
+                      database,
+                      EncryptedPayloadCodec(const SecureSyncKeyStore()),
+                    ),
+                    endpoint: endpoint,
+                    deviceIdentity: DeviceIdentity(
+                      endpoint,
+                      const SecureDeviceIdStore(),
+                    ),
+                  );
+                  return AuthCubit(
+                    api,
+                    SessionStorage(endpoint),
+                    OfflineAccess(),
+                    syncEngine: sync,
+                  )..restore();
+                },
+                child: const AuthScreen(),
+              )
+            : Scaffold(
+                appBar: AppBar(title: const Text('Gestión de Transporte')),
+                body: const SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Entorno de desarrollo'),
+                          Text('Configura API_BASE_URL para iniciar sesión.'),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }
