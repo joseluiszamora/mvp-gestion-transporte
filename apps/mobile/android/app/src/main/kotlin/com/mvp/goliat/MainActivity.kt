@@ -1,4 +1,4 @@
-package com.gestiontransporte.gestion_transporte
+package com.mvp.goliat
 
 import android.os.SystemClock
 import android.provider.Settings
