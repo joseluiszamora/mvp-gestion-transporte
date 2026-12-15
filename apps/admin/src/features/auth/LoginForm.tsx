@@ -109,7 +109,7 @@ export function LoginForm({
             <div className="relative hidden flex-col justify-between overflow-hidden bg-[#0b192c] p-8 text-zinc-50 md:flex">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(20,184,166,0.16),transparent_48%),radial-gradient(circle_at_88%_85%,rgba(15,118,110,0.12),transparent_52%)]"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(59,130,246,0.2),transparent_48%),radial-gradient(circle_at_88%_85%,rgba(37,99,235,0.14),transparent_52%)]"
               />
 
               <div className="relative z-10 flex items-center">
