@@ -13,7 +13,7 @@ export const themesApi = {
   savePreference: (preferredThemeId: string | null) =>
     authenticatedRequest<{ preferredThemeId: string | null }>('/themes/preference', {
       method: 'PATCH',
-      body: JSON.stringify({ preferredThemeId }),
+      body: { preferredThemeId },
     }),
 
   create: (input: {
@@ -26,7 +26,7 @@ export const themesApi = {
   }) =>
     authenticatedRequest<ThemeDefinition>('/themes', {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     }),
 
   update: (
@@ -42,7 +42,7 @@ export const themesApi = {
   ) =>
     authenticatedRequest<ThemeDefinition>(`/themes/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify(input),
+      body: input,
     }),
 
   remove: (id: string) =>
