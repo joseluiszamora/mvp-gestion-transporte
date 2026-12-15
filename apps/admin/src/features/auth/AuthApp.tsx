@@ -277,7 +277,7 @@ export function AuthApp() {
     <div className="flex min-h-dvh bg-background text-foreground">
       <aside
         className={cn(
-          'hidden shrink-0 border-r border-border transition-[width] duration-200 lg:block',
+          'hidden shrink-0 border-r border-border transition-[width] duration-200 [transition-timing-function:var(--ease-in-out)] lg:block',
           collapsed ? 'w-16' : 'w-60',
         )}
       >
@@ -286,8 +286,8 @@ export function AuthApp() {
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <div className="relative z-10 h-full w-64 border-r border-border shadow-xl">
+          <div className="animate-backdrop-in fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <div className="animate-drawer-in relative z-10 h-full w-64 border-r border-border shadow-xl">
             {sidebarContent(true)}
           </div>
         </div>
@@ -346,7 +346,8 @@ export function AuthApp() {
           {error && <Alert variant="destructive">{error}</Alert>}
           {message && <Alert variant="success">{message}</Alert>}
 
-          {currentSection === 'dashboard' && (
+          <div key={currentSection} className="animate-section-in space-y-5">
+            {currentSection === 'dashboard' && (
             <DashboardPanel canExport={profile.permissions.includes('movements.read_all')} onExpired={endSession} />
           )}
           {(currentSection === 'incomes' || currentSection === 'expenses') && (
@@ -390,9 +391,10 @@ export function AuthApp() {
           {currentSection === 'roles' && (
             <RolesPanel canManage={profile.permissions.includes('users.password.reset')} onExpired={endSession} />
           )}
-          {currentSection === 'users' && (
-            <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
-          )}
+            {currentSection === 'users' && (
+              <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
+            )}
+          </div>
         </main>
       </div>
 

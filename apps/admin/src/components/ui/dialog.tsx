@@ -31,12 +31,12 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs" onClick={onClose}>
+    <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cn('w-full max-w-lg rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg', className)}
+        className={cn('animate-dialog-in w-full max-w-lg rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg', className)}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">

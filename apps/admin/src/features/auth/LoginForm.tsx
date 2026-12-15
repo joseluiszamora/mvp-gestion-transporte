@@ -37,7 +37,7 @@ export function LoginForm({
       </div>
 
       <div className={cn('flex w-full max-w-sm flex-col gap-6 md:max-w-3xl', className)}>
-        <Card className="overflow-hidden p-0 shadow-sm">
+        <Card className="animate-dialog-in overflow-hidden p-0 shadow-sm">
           <CardContent className="grid p-0 md:grid-cols-2">
             <form onSubmit={onSubmit} className="p-6 md:p-8" aria-busy={busy}>
               <div className="flex flex-col gap-6">
