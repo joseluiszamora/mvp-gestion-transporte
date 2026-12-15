@@ -270,6 +270,8 @@ class SyncStore {
     'fuel-types',
     'vehicle-types',
     'document-types',
+    'maintenance-categories',
+    'maintenance-types',
     'suppliers',
   };
 
