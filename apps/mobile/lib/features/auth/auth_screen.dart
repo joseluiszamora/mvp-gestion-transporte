@@ -62,12 +62,6 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
           IconData selectedIcon,
           VoidCallback? onTap,
         })>[
-          (
-            label: 'Perfil',
-            icon: Icons.person_outline,
-            selectedIcon: Icons.person,
-            onTap: null,
-          ),
           if (canVehicles)
             (
               label: 'Vehículos',
@@ -104,6 +98,12 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => SyncScreen(cubit: cubit)),
             ),
+          ),
+          (
+            label: 'Perfil',
+            icon: Icons.person_outline,
+            selectedIcon: Icons.person,
+            onTap: null,
           ),
         ];
 
@@ -421,7 +421,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
           body: SafeArea(child: body),
           bottomNavigationBar: signedIn && destinations.length >= 2
               ? NavigationBar(
-                  selectedIndex: 0,
+                  selectedIndex: destinations.length - 1,
                   onDestinationSelected: (index) {
                     if (state.busy) return;
                     destinations[index].onTap?.call();
