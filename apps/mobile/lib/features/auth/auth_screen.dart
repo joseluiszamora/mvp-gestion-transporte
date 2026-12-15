@@ -40,20 +40,74 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final cubit = context.read<AuthCubit>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        title: Image.asset(
-          isDark ? 'assets/brand/goliat-dark.jpg' : 'assets/brand/goliat-light.jpg',
-          height: 24,
-          fit: BoxFit.contain,
-          semanticLabel: 'GOLIAT',
-        ),
-      ),
-      body: SafeArea(
-        child: BlocBuilder<AuthCubit, AuthState>(
-          builder: (context, state) {
-            final profile = state.profile;
-            final Widget content = switch (state.phase) {
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, state) {
+        final profile = state.profile;
+        final signedIn =
+            state.phase == AuthPhase.online || state.phase == AuthPhase.offline;
+        final canVehicles = profile != null &&
+            (profile.permissions.contains('vehicles.read_assigned') ||
+                profile.permissions.contains('vehicles.read_all'));
+        final canMovements = profile != null &&
+            profile.permissions.any(
+              (permission) =>
+                  permission == 'movements.read_all' ||
+                  permission == 'movements.read_own' ||
+                  permission == 'movements.create',
+            );
+
+        final destinations = <({
+          String label,
+          IconData icon,
+          IconData selectedIcon,
+          VoidCallback? onTap,
+        })>[
+          (
+            label: 'Perfil',
+            icon: Icons.person_outline,
+            selectedIcon: Icons.person,
+            onTap: null,
+          ),
+          if (canVehicles)
+            (
+              label: 'Vehículos',
+              icon: Icons.local_shipping_outlined,
+              selectedIcon: Icons.local_shipping,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => VehicleScreen(cubit: cubit)),
+              ),
+            ),
+          if (canMovements)
+            (
+              label: 'Finanzas',
+              icon: Icons.account_balance_wallet_outlined,
+              selectedIcon: Icons.account_balance_wallet,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => MovementScreen(auth: cubit)),
+              ),
+            ),
+          if (canVehicles)
+            (
+              label: 'Fallas',
+              icon: Icons.report_problem_outlined,
+              selectedIcon: Icons.report_problem,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => FaultReportScreen(auth: cubit),
+                ),
+              ),
+            ),
+          (
+            label: 'Sync',
+            icon: Icons.sync_outlined,
+            selectedIcon: Icons.sync,
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => SyncScreen(cubit: cubit)),
+            ),
+          ),
+        ];
+
+        final Widget content = switch (state.phase) {
               AuthPhase.loading => const Center(
                 child: CircularProgressIndicator(),
               ),
@@ -199,19 +253,49 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                 ],
               ),
             };
-            if (state.phase == AuthPhase.loading) return content;
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: content,
+        final body = state.phase == AuthPhase.loading
+            ? content
+            : Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: content,
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-      ),
+              );
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Image.asset(
+              isDark
+                  ? 'assets/brand/goliat-dark.jpg'
+                  : 'assets/brand/goliat-light.jpg',
+              height: 24,
+              fit: BoxFit.contain,
+              semanticLabel: 'GOLIAT',
+            ),
+          ),
+          body: SafeArea(child: body),
+          bottomNavigationBar: signedIn && destinations.length >= 2
+              ? NavigationBar(
+                  selectedIndex: 0,
+                  onDestinationSelected: (index) {
+                    if (state.busy) return;
+                    destinations[index].onTap?.call();
+                  },
+                  destinations: [
+                    for (final item in destinations)
+                      NavigationDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(item.selectedIcon),
+                        label: item.label,
+                      ),
+                  ],
+                )
+              : null,
+        );
+      },
     );
   }
 }
