@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Palette,
   PanelLeft,
   Search,
   Shield,
@@ -37,6 +38,10 @@ import { MovementPanel } from '../movements/MovementPanel';
 import { ReimbursementsPanel } from '../movements/ReimbursementsPanel';
 import { DashboardPanel } from '../reports/DashboardPanel';
 import { RolesPanel } from '../roles/RolesPanel';
+import { themesApi } from '../themes/api';
+import { applyThemeToDocument, BUILTIN_THEMES } from '../themes/theme-engine';
+import type { ThemeDefinition } from '../themes/theme-engine';
+import { ThemeStudioDialog } from '../themes/ThemeStudioDialog';
 import { MaintenancePanel } from '../maintenance/MaintenancePanel';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { LoginForm } from './LoginForm';
@@ -73,6 +78,10 @@ export function AuthApp() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [themeDialogOpen, setThemeDialogOpen] = useState(false);
+  const [companyThemes, setCompanyThemes] = useState<ThemeDefinition[]>([]);
+  const [defaultThemeId, setDefaultThemeId] = useState<string | null>(null);
+  const [userPreferredThemeId, setUserPreferredThemeId] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = window.localStorage.getItem('transporte-theme');
@@ -80,12 +89,31 @@ export function AuthApp() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
+  const activeTheme = useMemo(() => {
+    const pool = [...companyThemes, ...BUILTIN_THEMES];
+    const targetId = userPreferredThemeId ?? defaultThemeId ?? BUILTIN_THEMES[0].id;
+    return pool.find((item) => item.id === targetId) ?? BUILTIN_THEMES[0];
+  }, [companyThemes, defaultThemeId, userPreferredThemeId]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     window.localStorage.setItem('transporte-theme', theme);
-  }, [theme]);
+    applyThemeToDocument(activeTheme, theme);
+  }, [theme, activeTheme]);
+
+  async function refreshThemes() {
+    const data = await themesApi.list();
+    setCompanyThemes(data.themes);
+    setDefaultThemeId(data.defaultThemeId);
+    setUserPreferredThemeId(data.userPreferredThemeId);
+  }
+
+  useEffect(() => {
+    if (!profile) return;
+    void refreshThemes().catch(() => undefined);
+  }, [profile]);
 
   useEffect(() => {
     authApi.restore().then(setProfile).catch(() => undefined).finally(() => setRestoring(false));
@@ -333,6 +361,16 @@ export function AuthApp() {
             {profile.roles.map((role) => (
               <Badge key={role} variant="secondary" className="hidden md:inline-flex">{role}</Badge>
             ))}
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-8"
+              onClick={() => setThemeDialogOpen(true)}
+              aria-label="Apariencia y temas"
+              title="Apariencia y temas"
+            >
+              <Palette className="size-4" />
+            </Button>
             <Button variant="outline" size="icon" className="size-8" onClick={toggleTheme} aria-label="Cambiar tema">
               {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </Button>
@@ -405,6 +443,23 @@ export function AuthApp() {
         onClose={() => setCommandOpen(false)}
         items={sections}
         onSelect={(id) => setActiveSection(id as SectionId)}
+      />
+
+      <ThemeStudioDialog
+        open={themeDialogOpen}
+        onClose={() => setThemeDialogOpen(false)}
+        canManage={profile.permissions.includes('catalogs.manage')}
+        mode={theme}
+        onToggleMode={toggleTheme}
+        companyThemes={companyThemes}
+        defaultThemeId={defaultThemeId}
+        userPreferredThemeId={userPreferredThemeId}
+        activeThemeId={activeTheme.id}
+        onSelectPreference={async (preferredThemeId) => {
+          await themesApi.savePreference(preferredThemeId);
+          setUserPreferredThemeId(preferredThemeId);
+        }}
+        onRefresh={refreshThemes}
       />
     </div>
   );

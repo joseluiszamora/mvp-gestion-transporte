@@ -49,6 +49,7 @@ model Company {
   maintenanceOrderServices MaintenanceOrderService[]
   maintenanceParts         MaintenancePart[]
   faultReports          FaultReport[]
+  themes                CompanyTheme[]
 
   @@map("companies")
 }
@@ -68,12 +69,13 @@ model User {
 }
 
 model CompanyUser {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId String   @map("company_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  active           Boolean  @default(true)
+  preferredThemeId String?  @map("preferred_theme_id")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user           User            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -1040,4 +1042,24 @@ model UserReimbursement {
   @@unique([companyId, id])
   @@index([companyId, userId, reimbursedOn])
   @@map("user_reimbursements")
+}
+
+
+model CompanyTheme {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  lightVars Json     @map("light_vars")
+  darkVars  Json     @map("dark_vars")
+  radius    String?
+  sourceCss String?  @map("source_css")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, name], map: "uq_company_themes_company_name")
+  @@index([companyId, isDefault], map: "idx_company_themes_company_default")
+  @@map("company_themes")
 }

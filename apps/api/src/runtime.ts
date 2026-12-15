@@ -64,6 +64,7 @@ export function createRuntimeApp(env: NodeJS.ProcessEnv = process.env) {
 
   const auth = database && catalogs && vehicles && movements ? {
     service: createAuthService(database),
+    database,
     catalogs,
     vehicles,
     movements,

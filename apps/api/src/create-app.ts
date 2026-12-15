@@ -22,9 +22,12 @@ import { createAuditRouter } from './modules/audit/audit-router.js';
 import type { AuditService } from './modules/audit/audit-service.js';
 import { createMaintenanceRouter } from './modules/maintenance/maintenance-router.js';
 import type { MaintenanceService } from './modules/maintenance/maintenance-service.js';
+import type { PrismaClient } from './generated/prisma/client.js';
+import { createThemeRouter } from './modules/themes/theme-router.js';
 
 export type AuthOptions = {
   service: AuthService;
+  database?: PrismaClient;
   origins: ReadonlySet<string>;
   catalogs?: CatalogService;
   vehicles?: VehicleService;
@@ -77,6 +80,7 @@ export function createApp(checkDatabase?: () => Promise<unknown>, auth?: AuthOpt
     app.use('/api/v1/auth', createAuthRouter(auth.service, auth.origins));
     app.use('/api/v1/roles', createRolesRouter(auth.service, auth.origins));
     app.use('/api/v1/users', createUsersRouter(auth.service, auth.origins));
+    if (auth.database) app.use('/api/v1/themes', createThemeRouter(auth.service, auth.database, auth.origins));
     if (auth.vehicles) app.use('/api/v1/vehicles', createVehicleRouter(auth.service, auth.vehicles, auth.origins, auth.vehicleFiles));
     if (auth.sync) app.use('/api/v1/sync', createSyncRouter(auth.service, auth.sync, auth.origins));
     if (auth.movements) {
