@@ -39,8 +39,16 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<AuthCubit>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Transporte')),
+      appBar: AppBar(
+        title: Image.asset(
+          isDark ? 'assets/brand/goliat-dark.jpg' : 'assets/brand/goliat-light.jpg',
+          height: 24,
+          fit: BoxFit.contain,
+          semanticLabel: 'GOLIAT',
+        ),
+      ),
       body: SafeArea(
         child: BlocBuilder<AuthCubit, AuthState>(
           builder: (context, state) {
@@ -241,67 +249,89 @@ class _CredentialsFormState extends State<_CredentialsForm> {
   Widget build(BuildContext context) {
     final busy = widget.state.busy;
     final error = widget.state.error;
-    return AutofillGroup(
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Iniciar sesión',
-              style: Theme.of(context).textTheme.headlineSmall,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: AutofillGroup(
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset(
+                      isDark ? 'assets/brand/goliat-dark.jpg' : 'assets/brand/goliat-light.jpg',
+                      height: 36,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'GOLIAT',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Iniciar sesión',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (error != null) _Notice(error),
+                const SizedBox(height: 20),
+                TextFormField(
+                  controller: _email,
+                  enabled: !busy,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.username],
+                  decoration: const InputDecoration(
+                    labelText: 'Correo electrónico',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                  validator: (value) => (value ?? '').trim().contains('@')
+                      ? null
+                      : 'Ingresa un correo válido.',
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _password,
+                  enabled: !busy,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: const InputDecoration(
+                    labelText: 'Contraseña',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  validator: (value) {
+                    final length = (value ?? '').length;
+                    return length == 0 || length > 128
+                        ? 'Verifica la longitud de la contraseña.'
+                        : null;
+                  },
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: busy ? null : _submit,
+                  child: Text(busy ? 'Procesando…' : 'Entrar'),
+                ),
+                const _Notice(
+                  'Si olvidaste tu contraseña, contacta al administrador de tu empresa.',
+                ),
+                if (widget.state.canRetry)
+                  TextButton(
+                    onPressed: busy ? null : widget.cubit.restore,
+                    child: const Text('Verificar sesión guardada'),
+                  ),
+                if (widget.state.canRetry)
+                  TextButton(
+                    onPressed: busy ? null : widget.cubit.logout,
+                    child: const Text('Eliminar sesión guardada'),
+                  ),
+              ],
             ),
-            if (error != null) _Notice(error),
-            const SizedBox(height: 20),
-            TextFormField(
-              controller: _email,
-              enabled: !busy,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.username],
-              decoration: const InputDecoration(
-                labelText: 'Correo electrónico',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) => (value ?? '').trim().contains('@')
-                  ? null
-                  : 'Ingresa un correo válido.',
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _password,
-              enabled: !busy,
-              obscureText: true,
-              autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(
-                labelText: 'Contraseña',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) {
-                final length = (value ?? '').length;
-                return length == 0 || length > 128
-                    ? 'Verifica la longitud de la contraseña.'
-                    : null;
-              },
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: busy ? null : _submit,
-              child: Text(busy ? 'Procesando…' : 'Entrar'),
-            ),
-            const _Notice(
-              'Si olvidaste tu contraseña, contacta al administrador de tu empresa.',
-            ),
-            if (widget.state.canRetry)
-              TextButton(
-                onPressed: busy ? null : widget.cubit.restore,
-                child: const Text('Verificar sesión guardada'),
-              ),
-            if (widget.state.canRetry)
-              TextButton(
-                onPressed: busy ? null : widget.cubit.logout,
-                child: const Text('Eliminar sesión guardada'),
-              ),
-          ],
+          ),
         ),
       ),
     );
