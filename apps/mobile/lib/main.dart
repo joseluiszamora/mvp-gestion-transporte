@@ -16,62 +16,155 @@ class GestionTransporteApp extends StatelessWidget {
 
   ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: isDark ? const Color(0xff3b82f6) : const Color(0xff2563eb),
+    // Exact Azul Corporativo tokens from apps/admin
+    final bg = isDark ? const Color(0xff020617) : const Color(0xfff8fafc);
+    final fg = isDark ? const Color(0xfff8fafc) : const Color(0xff0f172a);
+    final card = isDark ? const Color(0xff0f172a) : const Color(0xffffffff);
+    final barBg = isDark ? const Color(0xff090f1f) : const Color(0xffffffff);
+    final primary = isDark ? const Color(0xff3b82f6) : const Color(0xff2563eb);
+    final secondary = isDark ? const Color(0xff1e293b) : const Color(0xfff1f5f9);
+    final mutedFg = isDark ? const Color(0xff94a3b8) : const Color(0xff64748b);
+    final accent = isDark ? const Color(0xff1e293b) : const Color(0xffeff6ff);
+    final destructive = isDark ? const Color(0xffef4444) : const Color(0xffdc2626);
+    final border = isDark ? const Color(0xff1e293b) : const Color(0xffe2e8f0);
+    final inputBorder = isDark ? const Color(0xff334155) : const Color(0xffcbd5e1);
+
+    final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: isDark ? const Color(0xff3b82f6) : const Color(0xff2563eb),
-      surface: isDark ? const Color(0xff0f172a) : const Color(0xffffffff),
+      primary: primary,
+      onPrimary: Colors.white,
+      primaryContainer: accent,
+      onPrimaryContainer: isDark ? const Color(0xff93c5fd) : const Color(0xff1d4ed8),
+      secondary: secondary,
+      onSecondary: fg,
+      secondaryContainer: secondary,
+      onSecondaryContainer: fg,
+      error: destructive,
+      onError: Colors.white,
+      surface: card,
+      onSurface: fg,
+      onSurfaceVariant: mutedFg,
+      outline: inputBorder,
+      outlineVariant: border,
     );
-    final borderColor = isDark ? const Color(0xff1e293b) : const Color(0xffe2e8f0);
+
+    final baseTypography = Typography.material2021(
+      platform: TargetPlatform.android,
+    );
+    final baseTextTheme = isDark ? baseTypography.white : baseTypography.black;
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: isDark ? const Color(0xff020617) : const Color(0xfff8fafc),
+      scaffoldBackgroundColor: bg,
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
+      textTheme: baseTextTheme
+          .apply(bodyColor: fg, displayColor: fg)
+          .copyWith(
+            headlineSmall: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.4,
+              color: fg,
+            ),
+            titleMedium: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+              color: fg,
+            ),
+            bodySmall: TextStyle(fontSize: 12, color: mutedFg),
+          ),
       appBarTheme: AppBarTheme(
-        backgroundColor: isDark ? const Color(0xff090f1f) : const Color(0xffffffff),
-        foregroundColor: colorScheme.onSurface,
+        backgroundColor: barBg,
+        foregroundColor: fg,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: Border(bottom: BorderSide(color: borderColor)),
+        surfaceTintColor: Colors.transparent,
+        shape: Border(bottom: BorderSide(color: border)),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: barBg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 66,
+        indicatorColor: accent,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 22,
+            color: selected ? primary : mutedFg,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? primary : mutedFg,
+          );
+        }),
       ),
       cardTheme: CardThemeData(
-        color: isDark ? const Color(0xff0f172a) : const Color(0xffffffff),
+        color: card,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: borderColor),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xff0f172a) : const Color(0xffffffff),
+        fillColor: card,
+        hintStyle: TextStyle(color: mutedFg),
+        labelStyle: TextStyle(color: mutedFg),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: borderColor),
+          borderSide: BorderSide(color: inputBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: borderColor),
+          borderSide: BorderSide(color: inputBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.6),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: destructive),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(46),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(46),
-          side: BorderSide(color: borderColor),
+          foregroundColor: fg,
+          backgroundColor: card,
+          side: BorderSide(color: border),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+        },
       ),
     );
   }

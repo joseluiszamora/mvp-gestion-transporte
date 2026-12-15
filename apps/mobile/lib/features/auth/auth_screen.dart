@@ -145,49 +145,184 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
               AuthPhase.online || AuthPhase.offline => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Mi perfil',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Mi perfil',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: state.phase == AuthPhase.online
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : Theme.of(context).colorScheme.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              state.phase == AuthPhase.online
+                                  ? Icons.cloud_done_outlined
+                                  : Icons.cloud_off_outlined,
+                              size: 14,
+                              color: state.phase == AuthPhase.online
+                                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                                  : Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              state.phase == AuthPhase.online
+                                  ? 'En línea'
+                                  : 'Sin conexión',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: state.phase == AuthPhase.online
+                                    ? Theme.of(context).colorScheme.onPrimaryContainer
+                                    : Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   if (state.phase == AuthPhase.offline)
                     const _Notice(
                       'Sin conexión. Se muestran los últimos datos guardados.',
                     ),
                   if (profile != null) ...[
-                    const SizedBox(height: 20),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Nombre'),
-                      subtitle: Text(profile.name),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Correo'),
-                      subtitle: Text(profile.email),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Empresa'),
-                      subtitle: Text(profile.company),
-                    ),
-                    if (profile.roles.isNotEmpty)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Roles'),
-                        subtitle: Text(profile.roles.join(', ')),
+                    const SizedBox(height: 16),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 22,
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.primary,
+                                  foregroundColor:
+                                      Theme.of(context).colorScheme.onPrimary,
+                                  child: Text(
+                                    profile.name.trim().isNotEmpty
+                                        ? profile.name
+                                            .trim()
+                                            .split(RegExp(r'\s+'))
+                                            .take(2)
+                                            .map((p) => p[0].toUpperCase())
+                                            .join()
+                                        : 'US',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        profile.name,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        profile.email,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Divider(),
+                            ),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.business_outlined,
+                                  size: 16,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    profile.company,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (profile.roles.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final role in profile.roles)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .secondary,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        role,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
+                    ),
                   ],
                   if (state.error != null) _Notice(state.error!),
                   const SizedBox(height: 16),
-                  if (state.phase == AuthPhase.offline)
-                    OutlinedButton(
+                  if (state.phase == AuthPhase.offline) ...[
+                    OutlinedButton.icon(
                       onPressed: state.busy ? null : cubit.restore,
-                      child: const Text('Reintentar conexión'),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Reintentar conexión'),
                     ),
-                  if (profile != null &&
-                      (profile.permissions.contains('vehicles.read_assigned') ||
-                          profile.permissions.contains('vehicles.read_all')))
-                    OutlinedButton(
+                    const SizedBox(height: 8),
+                  ],
+                  if (canVehicles) ...[
+                    OutlinedButton.icon(
                       onPressed: state.busy
                           ? null
                           : () {
@@ -197,16 +332,13 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                                 ),
                               );
                             },
-                      child: const Text('Consultar vehículos'),
+                      icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                      label: const Text('Consultar vehículos'),
                     ),
-                  if (profile != null &&
-                      profile.permissions.any(
-                        (permission) =>
-                            permission == 'movements.read_all' ||
-                            permission == 'movements.read_own' ||
-                            permission == 'movements.create',
-                      ))
-                    OutlinedButton(
+                    const SizedBox(height: 8),
+                  ],
+                  if (canMovements) ...[
+                    OutlinedButton.icon(
                       onPressed: state.busy
                           ? null
                           : () {
@@ -216,12 +348,16 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                                 ),
                               );
                             },
-                      child: const Text('Finanzas'),
+                      icon: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('Finanzas'),
                     ),
-                  if (profile != null &&
-                      (profile.permissions.contains('vehicles.read_assigned') ||
-                          profile.permissions.contains('vehicles.read_all')))
-                    OutlinedButton(
+                    const SizedBox(height: 8),
+                  ],
+                  if (canVehicles) ...[
+                    OutlinedButton.icon(
                       onPressed: state.busy
                           ? null
                           : () {
@@ -232,9 +368,12 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                                 ),
                               );
                             },
-                      child: const Text('Reportar falla / avería'),
+                      icon: const Icon(Icons.report_problem_outlined, size: 18),
+                      label: const Text('Reportar falla / avería'),
                     ),
-                  OutlinedButton(
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
                     onPressed: state.busy
                         ? null
                         : () {
@@ -244,11 +383,14 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                               ),
                             );
                           },
-                    child: const Text('Estado de sincronización'),
+                    icon: const Icon(Icons.sync_outlined, size: 18),
+                    label: const Text('Estado de sincronización'),
                   ),
-                  FilledButton.tonal(
+                  const SizedBox(height: 14),
+                  FilledButton.tonalIcon(
                     onPressed: state.busy ? null : cubit.logout,
-                    child: const Text('Cerrar sesión'),
+                    icon: const Icon(Icons.logout, size: 18),
+                    label: const Text('Cerrar sesión'),
                   ),
                 ],
               ),
