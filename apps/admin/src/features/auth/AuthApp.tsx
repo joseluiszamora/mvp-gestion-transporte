@@ -294,7 +294,8 @@ export function AuthApp() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur">
+          <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
               variant="ghost"
@@ -339,6 +340,7 @@ export function AuthApp() {
               <LogOut className="size-3.5" />
               <span className="hidden sm:inline">{busy ? 'Saliendo…' : 'Salir'}</span>
             </Button>
+          </div>
           </div>
         </header>
 
