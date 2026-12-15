@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Moon, ShieldCheck, Sun, TrendingUp, Truck, Wrench } from 'lucide-react';
+import { Moon, ShieldCheck, Sun, TrendingUp, Wrench } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent } from '../../components/ui/card';
@@ -42,14 +42,19 @@ export function LoginForm({
             <form onSubmit={onSubmit} className="p-6 md:p-8" aria-busy={busy}>
               <div className="flex flex-col gap-6">
                 <div className="flex flex-col items-center gap-2 text-center">
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-                    <Truck className="size-5" />
-                  </div>
-                  <h1 className="text-2xl font-bold tracking-tight">Bienvenido de nuevo</h1>
+                  <img
+                    src={theme === 'dark' ? '/brand/goliat-dark.jpg' : '/brand/goliat-light.jpg'}
+                    alt="GOLIAT"
+                    className={cn(
+                      'h-12 w-auto object-contain',
+                      theme === 'dark' ? 'rounded-lg' : 'mix-blend-multiply',
+                    )}
+                  />
+                  <h1 className="text-2xl font-bold tracking-tight">Bienvenido a GOLIAT</h1>
                   <p className="text-balance text-sm text-muted-foreground">
                     {restoring
                       ? 'Comprobando tu sesión…'
-                      : 'Ingresa a tu cuenta de Gestión de Transporte'}
+                      : 'Ingresa tus credenciales para acceder al panel'}
                   </p>
                 </div>
 
@@ -101,17 +106,18 @@ export function LoginForm({
               </div>
             </form>
 
-            <div className="relative hidden flex-col justify-between overflow-hidden bg-zinc-950 p-8 text-zinc-50 md:flex">
+            <div className="relative hidden flex-col justify-between overflow-hidden bg-[#0b192c] p-8 text-zinc-50 md:flex">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(20,184,166,0.18),transparent_48%),radial-gradient(circle_at_88%_85%,rgba(15,118,110,0.14),transparent_52%)]"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(20,184,166,0.16),transparent_48%),radial-gradient(circle_at_88%_85%,rgba(15,118,110,0.12),transparent_52%)]"
               />
 
-              <div className="relative z-10 flex items-center gap-2 text-sm font-medium text-zinc-200">
-                <span className="flex size-7 items-center justify-center rounded-md bg-white/10 ring-1 ring-white/15">
-                  <Truck className="size-4" />
-                </span>
-                Gestión de Transporte
+              <div className="relative z-10 flex items-center">
+                <img
+                  src="/brand/goliat-dark.jpg"
+                  alt="GOLIAT"
+                  className="h-10 w-auto object-contain"
+                />
               </div>
 
               <div className="relative z-10 space-y-4">

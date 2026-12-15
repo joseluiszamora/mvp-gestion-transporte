@@ -233,13 +233,23 @@ export function AuthApp() {
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className={cn('flex h-14 items-center border-b border-border px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}>
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Truck className="size-4" />
-          </div>
-          {(!collapsed || isMobile) && (
+          {collapsed && !isMobile ? (
+            <img
+              src={theme === 'dark' ? '/brand/goliat-dark.jpg' : '/brand/goliat-light.jpg'}
+              alt="GOLIAT"
+              className="size-8 shrink-0 rounded-md object-cover object-left"
+            />
+          ) : (
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-foreground">{profile.company.name}</p>
-              <p className="truncate text-[11px] text-muted-foreground">Panel Administrativo</p>
+              <img
+                src={theme === 'dark' ? '/brand/goliat-dark.jpg' : '/brand/goliat-light.jpg'}
+                alt="GOLIAT"
+                className={cn(
+                  'h-7 w-auto object-contain',
+                  theme === 'dark' ? 'rounded' : 'mix-blend-multiply',
+                )}
+              />
+              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{profile.company.name}</p>
             </div>
           )}
         </div>
