@@ -175,6 +175,22 @@ class AuthCubit extends Cubit<AuthState> {
     return engine.attachmentBytes(scope, operationId);
   }
 
+  Future<List<Json>> listFaultReports() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para consultar reportes de fallas.', network: true);
+    }
+    return _api.listFaultReports(access);
+  }
+
+  Future<Json> createFaultReport(Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión. Conéctate a internet para enviar el reporte.', network: true);
+    }
+    return _api.createFaultReport(access, body);
+  }
+
   Future<void> syncNow() async {
     final engine = _syncEngine;
     final profile = state.profile;

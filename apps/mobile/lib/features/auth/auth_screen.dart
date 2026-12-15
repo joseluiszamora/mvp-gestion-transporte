@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../vehicles/vehicle_screen.dart';
+import '../maintenance/fault_report_screen.dart';
 import '../movements/movement_screen.dart';
 import '../sync/sync_screen.dart';
 import 'auth_cubit.dart';
@@ -154,6 +155,22 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                               );
                             },
                       child: const Text('Finanzas'),
+                    ),
+                  if (profile != null &&
+                      (profile.permissions.contains('vehicles.read_assigned') ||
+                          profile.permissions.contains('vehicles.read_all')))
+                    OutlinedButton(
+                      onPressed: state.busy
+                          ? null
+                          : () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      FaultReportScreen(auth: cubit),
+                                ),
+                              );
+                            },
+                      child: const Text('Reportar falla / avería'),
                     ),
                   OutlinedButton(
                     onPressed: state.busy

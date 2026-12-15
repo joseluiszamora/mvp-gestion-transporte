@@ -107,6 +107,16 @@ class AuthApi implements SyncApiClient {
     query: {'limit': 25, 'cursor': ?cursor},
   );
 
+  Future<List<Json>> listFaultReports(String access) async {
+    final json = await _request('/maintenance/fault-reports', bearer: access);
+    final raw = json['data'];
+    if (raw is! List) return const [];
+    return raw.whereType<Json>().toList();
+  }
+
+  Future<Json> createFaultReport(String access, Json body) =>
+      _request('/maintenance/fault-reports', bearer: access, body: body);
+
   @override
   Future<SyncJson> registerDevice(String accessToken, String installationId) =>
       _request(
