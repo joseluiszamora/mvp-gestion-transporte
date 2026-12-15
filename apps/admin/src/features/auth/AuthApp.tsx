@@ -39,6 +39,7 @@ import { DashboardPanel } from '../reports/DashboardPanel';
 import { RolesPanel } from '../roles/RolesPanel';
 import { MaintenancePanel } from '../maintenance/MaintenancePanel';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
+import { LoginForm } from './LoginForm';
 import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
@@ -188,46 +189,15 @@ export function AuthApp() {
 
   if (restoring || !profile) {
     return (
-      <main className="relative grid min-h-dvh place-items-center bg-background px-4 py-10">
-        <div className="fixed right-4 top-4">
-          <Button variant="outline" size="icon" onClick={toggleTheme} aria-label="Cambiar tema">
-            {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-        </div>
-
-        <Card className="w-full max-w-md shadow-sm">
-          <CardHeader className="space-y-3 text-center">
-            <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-              <Truck className="size-5" />
-            </div>
-            <div>
-              <CardTitle className="text-2xl tracking-tight">Gestión de Transporte</CardTitle>
-              <CardDescription className="mt-1">
-                {restoring ? 'Comprobando tu sesión…' : 'Ingresa tus credenciales para acceder al panel'}
-              </CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {error && <Alert variant="destructive">{error}</Alert>}
-            {message && <Alert variant="success">{message}</Alert>}
-            {!restoring && (
-              <form onSubmit={(event) => void submit(event)} className="space-y-4" aria-busy={busy}>
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-email">Correo electrónico</Label>
-                  <Input id="login-email" name="email" type="email" autoComplete="username" placeholder="usuario@empresa.com" required />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-password">Contraseña</Label>
-                  <Input id="login-password" name="password" type="password" autoComplete="current-password" required />
-                </div>
-                <Button className="w-full" disabled={busy}>
-                  {busy ? 'Ingresando…' : 'Iniciar sesión'}
-                </Button>
-              </form>
-            )}
-          </CardContent>
-        </Card>
-      </main>
+      <LoginForm
+        restoring={restoring}
+        busy={busy}
+        error={error}
+        message={message}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSubmit={(event) => void submit(event)}
+      />
     );
   }
 
