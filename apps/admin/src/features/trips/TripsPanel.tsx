@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Building2, CheckCircle2, Eye, MapPin, Package, Play, Plus, Route, Truck, XCircle } from 'lucide-react';
+import { Building2, CheckCircle2, Eye, MapPin, Package, Pencil, Play, Plus, Route, Truck, XCircle } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Textarea } from '../../components/ui/textarea';
 import { ApiError, errorMessage } from '../auth/api';
 import { tripsApi } from './api';
-import type { TripDetail, TripFilters, TripItem, TripLookups, TripMode, TripServiceType, TripStatus } from './api';
+import type { ClientRecord, TripDetail, TripFilters, TripItem, TripLookups, TripMode, TripServiceType, TripStatus } from './api';
 
 const SERVICE_LABELS: Record<TripServiceType, string> = {
   CONTRACT: 'Viaje por contrato',
@@ -46,7 +46,9 @@ export function TripsPanel({
   manage: boolean;
   onExpired: (reason: string) => void;
 }) {
+  const [activeTab, setActiveTab] = useState<'trips' | 'clients'>('trips');
   const [items, setItems] = useState<TripItem[]>([]);
+  const [clients, setClients] = useState<ClientRecord[]>([]);
   const [lookups, setLookups] = useState<TripLookups>({ clients: [], vehicles: [], users: [] });
   const [filters, setFilters] = useState<TripFilters>({});
   const [loading, setLoading] = useState(true);
@@ -73,10 +75,12 @@ export function TripsPanel({
   const [cargoDescription, setCargoDescription] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Client Quick Create Dialog
+  // Client Create / Edit Dialog
   const [clientDialogOpen, setClientDialogOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [clientName, setClientName] = useState('');
   const [clientNit, setClientNit] = useState('');
+  const [clientContactName, setClientContactName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [clientAddress, setClientAddress] = useState('');
 
@@ -101,9 +105,14 @@ export function TripsPanel({
     setLoading(true);
     setError('');
     try {
-      const [lkp, list] = await Promise.all([tripsApi.lookups(), tripsApi.list(filters)]);
+      const [lkp, list, clientList] = await Promise.all([
+        tripsApi.lookups(),
+        tripsApi.list(filters),
+        tripsApi.listClients(),
+      ]);
       setLookups(lkp);
       setItems(list.data);
+      setClients(clientList.data);
     } catch (failure) {
       handleFailure(failure);
     } finally {
@@ -205,23 +214,51 @@ export function TripsPanel({
     }
   }
 
+  function openClientDialog(existing?: ClientRecord) {
+    setEditingClient(existing ?? null);
+    setClientName(existing?.name ?? '');
+    setClientNit(existing?.nit ?? '');
+    setClientContactName(existing?.contactName ?? '');
+    setClientPhone(existing?.phone ?? '');
+    setClientAddress(existing?.address ?? '');
+    setClientDialogOpen(true);
+  }
+
   async function submitClient(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const created = await tripsApi.createClient({
+      const payload = {
         name: clientName.trim(),
         nit: clientNit.trim() || undefined,
+        contactName: clientContactName.trim() || undefined,
         phone: clientPhone.trim() || undefined,
         address: clientAddress.trim() || undefined,
-      });
+      };
+      if (editingClient) {
+        await tripsApi.updateClient(editingClient.id, payload);
+        setNotice(`Cliente "${payload.name}" actualizado.`);
+      } else {
+        const created = await tripsApi.createClient(payload);
+        setNotice(`Cliente "${created.name}" registrado.`);
+      }
       setClientDialogOpen(false);
-      setClientName('');
-      setClientNit('');
-      setClientPhone('');
-      setClientAddress('');
-      setNotice(`Cliente "${created.name}" registrado.`);
+      setEditingClient(null);
+      await loadAll();
+    } catch (failure) {
+      handleFailure(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleClientActive(client: ClientRecord) {
+    setBusy(true);
+    setError('');
+    try {
+      await tripsApi.updateClient(client.id, { active: !client.active });
+      setNotice(`Cliente "${client.name}" ${client.active ? 'desactivado' : 'activado'}.`);
       await loadAll();
     } catch (failure) {
       handleFailure(failure);
@@ -274,7 +311,7 @@ export function TripsPanel({
         </div>
         {manage && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setClientDialogOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => openClientDialog()}>
               <Building2 className="size-4" />
               Nuevo cliente
             </Button>
@@ -286,8 +323,91 @@ export function TripsPanel({
         )}
       </div>
 
+      <div className="flex items-center gap-2 border-b border-border pb-2">
+        <Button
+          size="sm"
+          variant={activeTab === 'trips' ? 'default' : 'ghost'}
+          onClick={() => setActiveTab('trips')}
+        >
+          <Route className="size-4" />
+          Salidas y viajes ({items.length})
+        </Button>
+        <Button
+          size="sm"
+          variant={activeTab === 'clients' ? 'default' : 'ghost'}
+          onClick={() => setActiveTab('clients')}
+        >
+          <Building2 className="size-4" />
+          Clientes ({clients.length})
+        </Button>
+      </div>
+
       {error && <Alert variant="destructive">{error}</Alert>}
       {notice && <Alert variant="success">{notice}</Alert>}
+
+      {activeTab === 'clients' ? (
+        <Card>
+          <CardContent className="pt-5">
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Cliente / Razón social</TableHead>
+                    <TableHead>NIT</TableHead>
+                    <TableHead>Persona de contacto</TableHead>
+                    <TableHead>Número de contacto</TableHead>
+                    <TableHead>Dirección</TableHead>
+                    <TableHead>Estado</TableHead>
+                    {manage && <TableHead className="text-right">Acciones</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {clients.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={manage ? 7 : 6} className="py-8 text-center text-muted-foreground">
+                        No hay clientes registrados.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    clients.map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell className="font-medium">{c.name}</TableCell>
+                        <TableCell className="font-mono text-xs">{c.nit || '—'}</TableCell>
+                        <TableCell className="text-xs">{c.contactName || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs">{c.phone || '—'}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{c.address || '—'}</TableCell>
+                        <TableCell>
+                          <Badge variant={c.active ? 'success' : 'secondary'}>
+                            {c.active ? 'Activo' : 'Inactivo'}
+                          </Badge>
+                        </TableCell>
+                        {manage && (
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => openClientDialog(c)} title="Editar cliente">
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void toggleClientActive(c)}
+                              >
+                                {c.active ? 'Desactivar' : 'Activar'}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
@@ -473,6 +593,8 @@ export function TripsPanel({
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
 
       {/* Modal: Registrar Viaje / Salida */}
       <Dialog
@@ -622,35 +744,55 @@ export function TripsPanel({
         </form>
       </Dialog>
 
-      {/* Modal: Nuevo Cliente */}
+      {/* Modal: Nuevo / Editar Cliente */}
       <Dialog
         open={clientDialogOpen}
-        onClose={() => setClientDialogOpen(false)}
-        title="Registrar cliente"
-        description="Los clientes estarán disponibles en Salidas y viajes."
+        onClose={() => {
+          setClientDialogOpen(false);
+          setEditingClient(null);
+        }}
+        title={editingClient ? 'Editar cliente' : 'Registrar cliente'}
+        description="Gestiona los datos comerciales y de contacto del cliente."
       >
         <form onSubmit={(e) => void submitClient(e)} className="space-y-3">
           <div className="space-y-1.5">
             <Label>Nombre / Razón social</Label>
             <Input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Ej. Proesa, Sofía" required />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Persona de contacto</Label>
+              <Input value={clientContactName} onChange={(e) => setClientContactName(e.target.value)} placeholder="Ej. Juan Pérez" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Número de contacto</Label>
+              <Input value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} placeholder="Ej. 70012345" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>NIT (opcional)</Label>
               <Input value={clientNit} onChange={(e) => setClientNit(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Teléfono (opcional)</Label>
-              <Input value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} />
+              <Label>Dirección (opcional)</Label>
+              <Input value={clientAddress} onChange={(e) => setClientAddress(e.target.value)} />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>Dirección (opcional)</Label>
-            <Input value={clientAddress} onChange={(e) => setClientAddress(e.target.value)} />
-          </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setClientDialogOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar cliente'}</Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setClientDialogOpen(false);
+                setEditingClient(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Guardando…' : editingClient ? 'Guardar cambios' : 'Guardar cliente'}
+            </Button>
           </div>
         </form>
       </Dialog>

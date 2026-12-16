@@ -18,6 +18,7 @@ const dateStr = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida 
 const clientCreateSchema = z.strictObject({
   name: z.string().trim().min(2).max(120),
   nit: z.string().trim().max(40).optional(),
+  contactName: z.string().trim().max(120).optional(),
   phone: z.string().trim().max(40).optional(),
   address: z.string().trim().max(240).optional(),
 });
@@ -137,7 +138,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
       prisma.client.findMany({
         where: { companyId: actor.companyId, active: true },
         orderBy: { name: 'asc' },
-        select: { id: true, name: true, nit: true, phone: true, address: true },
+        select: { id: true, name: true, nit: true, contactName: true, phone: true, address: true },
       }),
       prisma.vehicle.findMany({
         where: { companyId: actor.companyId, status: { not: 'INACTIVE' } },
@@ -185,6 +186,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
         companyId: actor.companyId,
         name: input.name,
         nit: input.nit || null,
+        contactName: input.contactName || null,
         phone: input.phone || null,
         address: input.address || null,
       },
@@ -204,6 +206,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.nit !== undefined ? { nit: input.nit || null } : {}),
+        ...(input.contactName !== undefined ? { contactName: input.contactName || null } : {}),
         ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
         ...(input.address !== undefined ? { address: input.address || null } : {}),
         ...(input.active !== undefined ? { active: input.active } : {}),

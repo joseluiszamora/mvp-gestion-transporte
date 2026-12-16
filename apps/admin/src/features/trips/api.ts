@@ -8,6 +8,7 @@ export type ClientRecord = {
   id: string;
   name: string;
   nit: string | null;
+  contactName: string | null;
   phone: string | null;
   address: string | null;
   active?: boolean;
@@ -99,9 +100,20 @@ export const tripsApi = {
       body,
     }),
 
-  createClient: (body: { name: string; nit?: string; phone?: string; address?: string }) =>
+  listClients: () => authenticatedRequest<{ data: ClientRecord[] }>('/trips/clients'),
+
+  createClient: (body: { name: string; nit?: string; contactName?: string; phone?: string; address?: string }) =>
     authenticatedRequest<ClientRecord>('/trips/clients', {
       method: 'POST',
+      body,
+    }),
+
+  updateClient: (
+    id: string,
+    body: { name?: string; nit?: string; contactName?: string; phone?: string; address?: string; active?: boolean },
+  ) =>
+    authenticatedRequest<ClientRecord>(`/trips/clients/${id}`, {
+      method: 'PATCH',
       body,
     }),
 };
