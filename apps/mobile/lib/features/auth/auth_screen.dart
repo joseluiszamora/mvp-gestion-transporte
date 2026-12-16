@@ -8,6 +8,7 @@ import '../vehicles/vehicle_screen.dart';
 import '../maintenance/fault_report_screen.dart';
 import '../movements/movement_screen.dart';
 import '../sync/sync_screen.dart';
+import '../trips/trip_screen.dart';
 import 'auth_cubit.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -63,6 +64,15 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
           IconData selectedIcon,
           VoidCallback? onTap,
         })>[
+          if (canVehicles)
+            (
+              label: 'Viajes',
+              icon: Icons.alt_route_outlined,
+              selectedIcon: Icons.alt_route,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => TripScreen(auth: cubit)),
+              ),
+            ),
           if (canVehicles)
             (
               label: 'Vehículos',
@@ -382,6 +392,20 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 8),
                   ],
                   if (canVehicles) ...[
+                    OutlinedButton.icon(
+                      onPressed: state.busy
+                          ? null
+                          : () {
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => TripScreen(auth: cubit),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.alt_route_outlined, size: 18),
+                      label: const Text('Salidas y viajes'),
+                    ),
+                    const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: state.busy
                           ? null

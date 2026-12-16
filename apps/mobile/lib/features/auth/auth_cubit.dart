@@ -191,6 +191,54 @@ class AuthCubit extends Cubit<AuthState> {
     return _api.createFaultReport(access, body);
   }
 
+  Future<Json> tripLookups() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para cargar catálogos de viajes.', network: true);
+    }
+    return _api.tripLookups(access);
+  }
+
+  Future<List<Json>> listTrips() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para consultar viajes.', network: true);
+    }
+    return _api.listTrips(access);
+  }
+
+  Future<Json> createTrip(Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión. Conéctate a internet para registrar el viaje.', network: true);
+    }
+    return _api.createTrip(access, body);
+  }
+
+  Future<Json> updateTrip(String id, Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión. Conéctate a internet para actualizar el viaje.', network: true);
+    }
+    return _api.updateTrip(access, id, body);
+  }
+
+  Future<List<Json>> listClients() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para consultar clientes.', network: true);
+    }
+    return _api.listClients(access);
+  }
+
+  Future<Json> createClient(Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión. Conéctate a internet para registrar el cliente.', network: true);
+    }
+    return _api.createClient(access, body);
+  }
+
   Future<void> syncNow() async {
     final engine = _syncEngine;
     final profile = state.profile;

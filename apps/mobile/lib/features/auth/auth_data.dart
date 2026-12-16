@@ -42,6 +42,7 @@ class AuthApi implements SyncApiClient {
     Json? body,
     String? bearer,
     Json? query,
+    String? method,
   }) async {
     try {
       final response = await _http.request<Object?>(
@@ -49,7 +50,7 @@ class AuthApi implements SyncApiClient {
         data: body,
         queryParameters: query,
         options: Options(
-          method: body == null ? 'GET' : 'POST',
+          method: method ?? (body == null ? 'GET' : 'POST'),
           headers: bearer == null ? null : {'Authorization': 'Bearer $bearer'},
           followRedirects: false,
         ),
@@ -116,6 +117,32 @@ class AuthApi implements SyncApiClient {
 
   Future<Json> createFaultReport(String access, Json body) =>
       _request('/maintenance/fault-reports', bearer: access, body: body);
+
+  Future<Json> tripLookups(String access) =>
+      _request('/trips/lookups', bearer: access);
+
+  Future<List<Json>> listTrips(String access) async {
+    final json = await _request('/trips', bearer: access);
+    final raw = json['data'];
+    if (raw is! List) return const [];
+    return raw.whereType<Json>().toList();
+  }
+
+  Future<Json> createTrip(String access, Json body) =>
+      _request('/trips', bearer: access, body: body);
+
+  Future<Json> updateTrip(String access, String id, Json body) =>
+      _request('/trips/$id', bearer: access, body: body, method: 'PATCH');
+
+  Future<List<Json>> listClients(String access) async {
+    final json = await _request('/trips/clients', bearer: access);
+    final raw = json['data'];
+    if (raw is! List) return const [];
+    return raw.whereType<Json>().toList();
+  }
+
+  Future<Json> createClient(String access, Json body) =>
+      _request('/trips/clients', bearer: access, body: body);
 
   @override
   Future<SyncJson> registerDevice(String accessToken, String installationId) =>

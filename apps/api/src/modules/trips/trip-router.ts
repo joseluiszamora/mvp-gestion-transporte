@@ -178,7 +178,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
   });
 
   router.post('/clients', manage, json({ limit: '16kb' }), async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const actor = response.locals.actor;
     const input = clientCreateSchema.parse(request.body);
     const created = await prisma.client.create({
@@ -195,7 +195,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
   });
 
   router.patch('/clients/:id', manage, json({ limit: '16kb' }), async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const actor = response.locals.actor;
     const id = idParam.parse(request.params.id);
     const input = clientUpdateSchema.parse(request.body);
@@ -344,7 +344,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
   });
 
   router.post('/', manage, json({ limit: '32kb' }), async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const actor = response.locals.actor;
     const input = tripBaseSchema.parse(request.body);
 
@@ -412,7 +412,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
   });
 
   router.patch('/:id', manage, json({ limit: '32kb' }), async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const actor = response.locals.actor;
     const id = idParam.parse(request.params.id);
     const input = tripUpdateSchema.parse(request.body);
