@@ -50,6 +50,8 @@ model Company {
   maintenanceParts         MaintenancePart[]
   faultReports          FaultReport[]
   themes                CompanyTheme[]
+  clients               Client[]
+  trips                 Trip[]
 
   @@map("companies")
 }
@@ -92,6 +94,8 @@ model CompanyUser {
   relatedFinancialMovements  FinancialMovement[]           @relation("FinancialMovementRelatedUser")
   createdMovementAttachments FinancialMovementAttachment[] @relation("MovementAttachmentCreator")
   importBatches              ImportBatch[]                 @relation("ImportBatchCreator")
+  drivenTrips                Trip[]                        @relation("TripDriver")
+  helpedTrips                Trip[]                        @relation("TripHelper")
 
   @@unique([companyId, userId])
   @@index([userId])
@@ -417,10 +421,14 @@ model FinancialMovement {
   relatedUser   CompanyUser?       @relation("FinancialMovementRelatedUser", fields: [companyId, relatedUserId], references: [companyId, userId], onDelete: Restrict, onUpdate: Restrict)
   reimbursement UserReimbursement? @relation(fields: [companyId, reimbursementId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
+  tripId        String? @map("trip_id") @db.Uuid
+  trip          Trip?   @relation(fields: [tripId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+
   @@unique([companyId, id])
   @@index([companyId, operationDate, status, id])
   @@index([companyId, vehicleId, operationDate, status, id])
   @@index([companyId, categoryId, operationDate])
+  @@index([companyId, tripId])
   @@map("financial_movements")
 }
 
@@ -569,6 +577,8 @@ model Vehicle {
   maintenanceOrders  MaintenanceOrder[]
   faultReports       FaultReport[]
   financialMovements FinancialMovement[]
+
+  trips Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -1062,4 +1072,84 @@ model CompanyTheme {
   @@unique([companyId, name], map: "uq_company_themes_company_name")
   @@index([companyId, isDefault], map: "idx_company_themes_company_default")
   @@map("company_themes")
+}
+
+
+enum TripServiceType {
+  CONTRACT
+  DISTRIBUTION
+  CRATE_PICKUP
+}
+
+enum TripMode {
+  ONE_WAY
+  ROUND_TRIP
+}
+
+enum TripStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Client {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  nit       String?
+  phone     String?
+  address   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  trips   Trip[]
+
+  @@unique([companyId, name], map: "uq_clients_company_name")
+  @@index([companyId, active], map: "idx_clients_company_active")
+  @@map("clients")
+}
+
+model Trip {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId           String          @map("company_id") @db.Uuid
+  code                String
+  serviceType         TripServiceType @map("service_type")
+  tripMode            TripMode?       @map("trip_mode")
+  status              TripStatus      @default(SCHEDULED)
+  clientId            String?         @map("client_id") @db.Uuid
+  vehicleId           String          @map("vehicle_id") @db.Uuid
+  driverUserId        String          @map("driver_user_id") @db.Uuid
+  helperUserId        String?         @map("helper_user_id") @db.Uuid
+  departureDate       DateTime        @map("departure_date") @db.Date
+  returnDate          DateTime?       @map("return_date") @db.Date
+  origin              String?
+  destination         String?
+  routeName           String?         @map("route_name")
+  deliveryPointsCount Int?            @map("delivery_points_count")
+  collectedAmount     Decimal?        @map("collected_amount") @db.Decimal(14, 2)
+  crateCount          Int?            @map("crate_count")
+  agreedAmount        Decimal?        @map("agreed_amount") @db.Decimal(14, 2)
+  startOdometerKm     Int?            @map("start_odometer_km")
+  endOdometerKm       Int?            @map("end_odometer_km")
+  cargoDescription    String?         @map("cargo_description")
+  notes               String?
+  cancelReason        String?         @map("cancel_reason")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  client             Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  vehicle            Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  driver             CompanyUser         @relation("TripDriver", fields: [driverUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  helper             CompanyUser?        @relation("TripHelper", fields: [helperUserId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  financialMovements FinancialMovement[]
+
+  @@unique([companyId, code], map: "uq_trips_company_code")
+  @@index([companyId, departureDate, status], map: "idx_trips_company_date_status")
+  @@index([companyId, vehicleId], map: "idx_trips_company_vehicle")
+  @@index([companyId, clientId], map: "idx_trips_company_client")
+  @@map("trips")
 }

@@ -10,6 +10,7 @@ import {
   Moon,
   Palette,
   PanelLeft,
+  Route,
   Search,
   Shield,
   ShieldCheck,
@@ -43,13 +44,14 @@ import { applyThemeToDocument, BUILTIN_THEMES } from '../themes/theme-engine';
 import type { ThemeDefinition } from '../themes/theme-engine';
 import { ThemeStudioDialog } from '../themes/ThemeStudioDialog';
 import { MaintenancePanel } from '../maintenance/MaintenancePanel';
+import { TripsPanel } from '../trips/TripsPanel';
 import { VehiclePanel } from '../vehicles/VehiclePanel';
 import { LoginForm } from './LoginForm';
 import { PasswordAdmin } from './PasswordAdmin';
 import { authApi, errorMessage } from './api';
 import type { Profile } from './api';
 
-type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'reimbursements' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'roles' | 'users';
+type SectionId = 'dashboard' | 'incomes' | 'expenses' | 'reimbursements' | 'trips' | 'vehicles' | 'maintenance' | 'imports' | 'catalogs' | 'audit' | 'roles' | 'users';
 type NavGroup = 'Principal' | 'Operación' | 'Administración';
 
 type NavItem = {
@@ -143,6 +145,7 @@ export function AuthApp() {
       list.push({ id: 'reimbursements', label: 'Reembolsos', group: 'Operación', icon: HandCoins });
     }
     if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
+      list.push({ id: 'trips', label: 'Salidas y viajes', group: 'Operación', icon: Route });
       list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
     }
     if (profile.permissions.includes('vehicles.read_all')) {
@@ -413,6 +416,9 @@ export function AuthApp() {
           )}
           {currentSection === 'reimbursements' && (
             <ReimbursementsPanel canManage={profile.permissions.includes('movements.manage')} onExpired={endSession} />
+          )}
+          {currentSection === 'trips' && (
+            <TripsPanel manage={profile.permissions.includes('vehicles.manage')} onExpired={endSession} />
           )}
           {currentSection === 'vehicles' && (
             <VehiclePanel
