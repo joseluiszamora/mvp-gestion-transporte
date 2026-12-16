@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Building2, CheckCircle2, Eye, MapPin, Package, Pencil, Play, Plus, Route, Truck, XCircle } from 'lucide-react';
+import { Building2, CheckCircle2, Eye, MapPin, Package, Pencil, Phone, Play, Plus, RotateCcw, Route, Search, TrendingUp, Truck, Users, XCircle } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -14,6 +14,12 @@ import { Textarea } from '../../components/ui/textarea';
 import { ApiError, errorMessage } from '../auth/api';
 import { tripsApi } from './api';
 import type { ClientRecord, TripDetail, TripFilters, TripItem, TripLookups, TripMode, TripServiceType, TripStatus } from './api';
+
+const SERVICE_META: Record<TripServiceType, { label: string; hint: string; icon: typeof Truck }> = {
+  CONTRACT: { label: 'Viaje por contrato', hint: 'Solo ida o ida y vuelta · Solo chofer', icon: Truck },
+  DISTRIBUTION: { label: 'Distribución', hint: 'Ruta con puntos · Chofer y ayudante', icon: Package },
+  CRATE_PICKUP: { label: 'Recojo de canastillas', hint: 'Recojo a planta · Solo chofer', icon: Route },
+};
 
 const SERVICE_LABELS: Record<TripServiceType, string> = {
   CONTRACT: 'Viaje por contrato',
@@ -51,6 +57,7 @@ export function TripsPanel({
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [lookups, setLookups] = useState<TripLookups>({ clients: [], vehicles: [], users: [] });
   const [filters, setFilters] = useState<TripFilters>({});
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -124,17 +131,41 @@ export function TripsPanel({
     void loadAll();
   }, [loadAll]);
 
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((t) =>
+      [
+        t.code,
+        t.client?.name,
+        t.vehicle.code,
+        t.vehicle.plate,
+        t.driver.name,
+        t.helper?.name,
+        t.origin,
+        t.destination,
+        t.routeName,
+      ]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q)),
+    );
+  }, [items, searchQuery]);
+
+  const hasActiveFilters = Boolean(
+    filters.serviceType || filters.status || filters.clientId || filters.vehicleId || searchQuery.trim(),
+  );
+
   const kpis = useMemo(() => {
     let inProgress = 0;
     let completed = 0;
     let netTotal = 0;
-    for (const t of items) {
+    for (const t of filteredItems) {
       if (t.status === 'IN_PROGRESS') inProgress += 1;
       if (t.status === 'COMPLETED') completed += 1;
       netTotal += Number(t.financials.netMargin || 0);
     }
-    return { total: items.length, inProgress, completed, netTotal };
-  }, [items]);
+    return { total: filteredItems.length, inProgress, completed, netTotal };
+  }, [filteredItems]);
 
   function openCreateDialog() {
     setServiceType('CONTRACT');
@@ -374,7 +405,14 @@ export function TripsPanel({
                         <TableCell className="font-medium">{c.name}</TableCell>
                         <TableCell className="font-mono text-xs">{c.nit || '—'}</TableCell>
                         <TableCell className="text-xs">{c.contactName || '—'}</TableCell>
-                        <TableCell className="font-mono text-xs">{c.phone || '—'}</TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {c.phone ? (
+                            <a href={`tel:${c.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                              <Phone className="size-3" />
+                              {c.phone}
+                            </a>
+                          ) : '—'}
+                        </TableCell>
                         <TableCell className="text-xs text-muted-foreground">{c.address || '—'}</TableCell>
                         <TableCell>
                           <Badge variant={c.active ? 'success' : 'secondary'}>
@@ -410,29 +448,33 @@ export function TripsPanel({
         <>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="card-interactive">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Total registros</CardTitle>
+            <Route className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent className="text-2xl font-bold tabular-nums">{kpis.total}</CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="card-interactive">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">En ruta</CardTitle>
+            <Play className="size-4 text-primary" />
           </CardHeader>
           <CardContent className="text-2xl font-bold tabular-nums text-primary">{kpis.inProgress}</CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="card-interactive">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Finalizados</CardTitle>
+            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
           </CardHeader>
           <CardContent className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
             {kpis.completed}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="card-interactive">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Margen neto vinculado</CardTitle>
+            <TrendingUp className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent className="text-2xl font-bold tabular-nums">
             Bs {kpis.netTotal.toFixed(2)}
@@ -442,7 +484,37 @@ export function TripsPanel({
 
       <Card>
         <CardContent className="pt-5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[200px] flex-1 space-y-1">
+              <Label>Buscar</Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Código, cliente, destino, ruta, placa o chofer…"
+                  className="pl-8"
+                />
+              </div>
+            </div>
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-10"
+                onClick={() => {
+                  setFilters({});
+                  setSearchQuery('');
+                }}
+              >
+                <RotateCcw className="size-3.5" />
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <Label>Tipo de servicio</Label>
               <Select
@@ -525,19 +597,24 @@ export function TripsPanel({
                       Cargando viajes y salidas…
                     </TableCell>
                   </TableRow>
-                ) : items.length === 0 ? (
+                ) : filteredItems.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
                       No hay salidas ni viajes registrados con estos filtros.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  items.map((item) => (
+                  filteredItems.map((item) => {
+                    const ServiceIcon = SERVICE_META[item.serviceType].icon;
+                    return (
                     <TableRow key={item.id}>
                       <TableCell className="font-mono text-xs font-semibold">{item.code}</TableCell>
                       <TableCell className="whitespace-nowrap text-xs">{item.departureDate}</TableCell>
                       <TableCell>
-                        <div className="text-xs font-medium">{SERVICE_LABELS[item.serviceType]}</div>
+                        <div className="flex items-center gap-1.5 text-xs font-medium">
+                          <ServiceIcon className="size-3.5 text-primary" />
+                          {SERVICE_LABELS[item.serviceType]}
+                        </div>
                         {item.serviceType === 'CONTRACT' && item.tripMode && (
                           <span className="text-[11px] text-muted-foreground">
                             {item.tripMode === 'ROUND_TRIP' ? 'Ida y vuelta' : 'Solo ida'}
@@ -586,7 +663,8 @@ export function TripsPanel({
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
@@ -604,29 +682,52 @@ export function TripsPanel({
         description="Selecciona el tipo de servicio para adaptar los campos operativos."
         className="max-h-[90dvh] max-w-2xl overflow-y-auto"
       >
-        <form onSubmit={(e) => void submitCreate(e)} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Tipo de servicio</Label>
-              <Select
-                value={serviceType}
-                onChange={(e) => handleServiceTypeChange(e.target.value as TripServiceType)}
-              >
-                <option value="CONTRACT">Viaje por contrato (Proesa / interdepartamental)</option>
-                <option value="DISTRIBUTION">Distribución (Sofía / ruta con ayudante)</option>
-                <option value="CRATE_PICKUP">Recojo de canastillas (Planta Sofía)</option>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Cliente</Label>
-              <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                <option value="">Sin cliente asignado</option>
-                {lookups.clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </Select>
+        <form onSubmit={(e) => void submitCreate(e)} className="space-y-5">
+          <div className="space-y-2">
+            <Label>1. Tipo de servicio</Label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {(['CONTRACT', 'DISTRIBUTION', 'CRATE_PICKUP'] as TripServiceType[]).map((st) => {
+                const meta = SERVICE_META[st];
+                const Icon = meta.icon;
+                const active = serviceType === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleServiceTypeChange(st)}
+                    className={`card-interactive flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition-[border-color,background-color,transform] duration-150 active:scale-[0.98] ${
+                      active
+                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                        : 'border-border bg-card hover:bg-accent/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <Icon className={`size-4 ${active ? 'text-primary' : 'text-muted-foreground'}`} />
+                      {meta.label}
+                    </div>
+                    <span className="text-[11px] leading-tight text-muted-foreground">{meta.hint}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          <div key={serviceType} className="animate-section-in space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Cliente</Label>
+                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">Sin cliente asignado</option>
+                  {lookups.clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Fecha de salida</Label>
+                <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} required />
+              </div>
+            </div>
 
           {serviceType === 'CONTRACT' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -680,7 +781,7 @@ export function TripsPanel({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Vehículo</Label>
+              <Label className="flex items-center gap-1.5"><Truck className="size-3.5 text-muted-foreground" /> Vehículo</Label>
               <Select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
                 <option value="">Selecciona vehículo</option>
                 {lookups.vehicles.map((v) => (
@@ -689,14 +790,7 @@ export function TripsPanel({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Fecha de salida</Label>
-              <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} required />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Conductor (Chofer)</Label>
+              <Label className="flex items-center gap-1.5"><Users className="size-3.5 text-muted-foreground" /> Conductor (Chofer)</Label>
               <Select value={driverUserId} onChange={(e) => setDriverUserId(e.target.value)} required>
                 <option value="">Selecciona conductor</option>
                 {lookups.users.map((u) => (
@@ -704,17 +798,19 @@ export function TripsPanel({
                 ))}
               </Select>
             </div>
-            {serviceType === 'DISTRIBUTION' && (
-              <div className="space-y-1.5">
-                <Label>Ayudante</Label>
-                <Select value={helperUserId} onChange={(e) => setHelperUserId(e.target.value)}>
-                  <option value="">Sin ayudante asignado</option>
-                  {lookups.users.map((u) => (
-                    <option key={u.id} value={u.id}>{u.name}</option>
-                  ))}
-                </Select>
-              </div>
-            )}
+          </div>
+
+          {serviceType === 'DISTRIBUTION' && (
+            <div className="space-y-1.5">
+              <Label>Ayudante (requerido para distribución)</Label>
+              <Select value={helperUserId} onChange={(e) => setHelperUserId(e.target.value)}>
+                <option value="">Sin ayudante asignado</option>
+                {lookups.users.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </Select>
+            </div>
+          )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
