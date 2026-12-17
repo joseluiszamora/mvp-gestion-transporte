@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Eye } from 'lucide-react';
+import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { ApiError, errorMessage } from '../auth/api';
@@ -780,6 +780,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
       setVoidReason('');
       setMessage('Movimiento anulado. Se conservaron el registro y su auditoría.');
       await load();
+      setSelected(undefined);
     } catch (failure) {
       fail(failure);
       if (failure instanceof ApiError && failure.status === 409) {
@@ -1016,10 +1017,38 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                     <td><span className={`finance-status finance-status-${row.status.toLowerCase()}`}>{movementLabels[row.status]}</span></td>
                     <td className="finance-number">{row.amount}</td>
                     <td className="text-right">
-                      <Button type="button" size="sm" variant="ghost" onClick={() => void openDetail(row.id)} title="Ver detalle">
-                        <Eye className="size-4" />
-                        Ver
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <Button type="button" size="sm" variant="ghost" onClick={() => void openDetail(row.id)} title="Ver detalle">
+                          <Eye className="size-4" />
+                        </Button>
+                        {canManage && row.status === 'ACTIVE' && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                void openDetail(row.id).then(() => setEditor('edit'));
+                              }}
+                              title="Editar"
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => {
+                                void openDetail(row.id).then(() => setVoiding(true));
+                              }}
+                              title="Anular"
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}</tbody>
@@ -1034,7 +1063,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
 
       {detailBusy && <p role="status">Cargando detalle…</p>}
       <Dialog
-        open={Boolean(selected) && !editor}
+        open={Boolean(selected) && !editor && !voiding}
         onClose={() => {
           setSelected(undefined);
           setVoiding(false);
@@ -1143,18 +1172,52 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
             )}
           </div>
 
-          {canManage && selected.status === 'ACTIVE' && <div className="finance-actions">
-            <button className="finance-secondary" onClick={() => setEditor('edit')}>Corregir</button>
-            {!voiding && <button className="finance-danger" onClick={() => setVoiding(true)}>Anular</button>}
-          </div>}
-          {canManage && selected.status === 'ACTIVE' && voiding && <form className="finance-void-form" onSubmit={(event) => void voidMovement(event)}>
-            <label>Motivo de anulación
-              <input value={voidReason} onChange={(event) => setVoidReason(event.target.value)} minLength={3} maxLength={500} required />
-            </label>
-            <button className="finance-danger" disabled={busy || voidReason.trim().length < 3}>{busy ? 'Anulando…' : 'Confirmar anulación'}</button>
-            <button className="finance-secondary" type="button" disabled={busy} onClick={() => { setVoiding(false); setVoidReason(''); }}>Cancelar</button>
-          </form>}
           </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selected) && voiding && !editor}
+        onClose={() => {
+          setVoiding(false);
+          setVoidReason('');
+          setSelected(undefined);
+        }}
+        title={selected ? `Anular ${movementLabels[selected.type].toLowerCase()} de ${selected.amount} BOB` : 'Anular movimiento'}
+        description="El registro se conservará en auditoría con el motivo indicado."
+      >
+        {selected && canManage && selected.status === 'ACTIVE' && (
+          <form className="space-y-4" onSubmit={(event) => void voidMovement(event)}>
+            <label className="block text-sm font-medium">
+              Motivo de anulación
+              <input
+                className="mt-1.5 block h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                value={voidReason}
+                onChange={(event) => setVoidReason(event.target.value)}
+                minLength={3}
+                maxLength={500}
+                placeholder="Indica el motivo de la anulación…"
+                required
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                className="finance-secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setVoiding(false);
+                  setVoidReason('');
+                  setSelected(undefined);
+                }}
+              >
+                Cancelar
+              </button>
+              <button className="finance-danger" disabled={busy || voidReason.trim().length < 3}>
+                {busy ? 'Anulando…' : 'Confirmar anulación'}
+              </button>
+            </div>
+          </form>
         )}
       </Dialog>
 
