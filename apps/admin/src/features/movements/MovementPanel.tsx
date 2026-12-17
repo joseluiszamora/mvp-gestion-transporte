@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Dialog } from '../../components/ui/dialog';
 import { ApiError, errorMessage } from '../auth/api';
 import type { Profile } from '../auth/api';
 import { catalogApi } from '../catalogs/api';
@@ -398,8 +399,7 @@ function MovementEditor({
   }
 
   return (
-    <form className="finance-editor" aria-busy={busy} onSubmit={(event) => void submit(event)}>
-      <h3>{initial ? (type === 'INCOME' ? 'Corregir ingreso' : 'Corregir egreso') : (type === 'INCOME' ? 'Nuevo ingreso' : 'Nuevo egreso')}</h3>
+    <form className="space-y-4" aria-busy={busy} onSubmit={(event) => void submit(event)}>
       {error && <p className="finance-alert" role="alert">{error}</p>}
       <div className="finance-form-grid">
         {!fixedType && (
@@ -939,7 +939,6 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
       {error && <p className="finance-alert" role="alert">{error}</p>}
       {message && <p className="finance-success" role="status">{message}</p>}
       {optionsError && <p className="finance-alert" role="alert">No se pudieron cargar categorías, métodos de pago o vehículos: {optionsError}</p>}
-      {editor === 'create' && <MovementEditor fixedType={fixedType} options={options} vehicles={vehicles} canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
 
       {canRead && (
         <>
@@ -1138,8 +1137,50 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
           </form>}
         </section>
       )}
-      {editor === 'edit' && selected && <MovementEditor key={selected.id} initial={selected} options={options} vehicles={vehicles}
-        canManage={canManage} onSave={save} onCancel={() => setEditor(undefined)} />}
+
+      <Dialog
+        open={editor === 'create' || (editor === 'edit' && Boolean(selected))}
+        onClose={() => setEditor(undefined)}
+        title={
+          editor === 'edit' && selected
+            ? (selected.type === 'INCOME' ? 'Corregir ingreso' : 'Corregir egreso')
+            : isIncomeView
+              ? 'Nuevo ingreso'
+              : isExpenseView
+                ? 'Nuevo egreso'
+                : 'Nuevo movimiento'
+        }
+        description={
+          editor === 'edit'
+            ? 'Actualiza los datos del movimiento seleccionado.'
+            : isIncomeView
+              ? 'Registra un ingreso operativo o de servicio.'
+              : 'Registra un egreso operativo, combustible o gasto con préstamo de usuario.'
+        }
+        className="max-h-[90dvh] max-w-2xl overflow-y-auto"
+      >
+        {editor === 'create' && (
+          <MovementEditor
+            fixedType={fixedType}
+            options={options}
+            vehicles={vehicles}
+            canManage={canManage}
+            onSave={save}
+            onCancel={() => setEditor(undefined)}
+          />
+        )}
+        {editor === 'edit' && selected && (
+          <MovementEditor
+            key={selected.id}
+            initial={selected}
+            options={options}
+            vehicles={vehicles}
+            canManage={canManage}
+            onSave={save}
+            onCancel={() => setEditor(undefined)}
+          />
+        )}
+      </Dialog>
     </section>
   );
 }
