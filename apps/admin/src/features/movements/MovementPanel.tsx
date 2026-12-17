@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Eye } from 'lucide-react';
+import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { ApiError, errorMessage } from '../auth/api';
 import type { Profile } from '../auth/api';
@@ -998,6 +1000,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                     <th scope="col">Referencia</th>
                     <th scope="col">Estado</th>
                     <th scope="col" className="finance-number">Importe</th>
+                    <th scope="col" className="text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>{rows.map((row) => (
@@ -1012,6 +1015,12 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                     <td>{row.reference ?? '—'}</td>
                     <td><span className={`finance-status finance-status-${row.status.toLowerCase()}`}>{movementLabels[row.status]}</span></td>
                     <td className="finance-number">{row.amount}</td>
+                    <td className="text-right">
+                      <Button type="button" size="sm" variant="ghost" onClick={() => void openDetail(row.id)} title="Ver detalle">
+                        <Eye className="size-4" />
+                        Ver
+                      </Button>
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -1024,12 +1033,22 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
       )}
 
       {detailBusy && <p role="status">Cargando detalle…</p>}
-      {selected && !editor && (
-        <section className="finance-detail" aria-labelledby="movement-detail-title">
-          <div className="finance-heading">
-            <div><p className="finance-eyebrow">Detalle · versión {selected.version}</p><h3 id="movement-detail-title">{movementLabels[selected.type]} de {selected.amount} BOB</h3></div>
-            <span className={`finance-status finance-status-${selected.status.toLowerCase()}`}>{movementLabels[selected.status]}</span>
-          </div>
+      <Dialog
+        open={Boolean(selected) && !editor}
+        onClose={() => {
+          setSelected(undefined);
+          setVoiding(false);
+          setVoidReason('');
+        }}
+        title={selected ? `${movementLabels[selected.type]} de ${selected.amount} BOB` : 'Detalle del movimiento'}
+        description={selected ? `Versión ${selected.version} · ${selected.operationDate}` : undefined}
+        className="max-h-[90dvh] max-w-3xl overflow-y-auto"
+      >
+        {selected && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-end">
+              <span className={`finance-status finance-status-${selected.status.toLowerCase()}`}>{movementLabels[selected.status]}</span>
+            </div>
           <dl className="finance-detail-grid">
             <div><dt>Fecha de operación</dt><dd>{selected.operationDate}</dd></div>
             <div><dt>Categoría</dt><dd>{selected.category.name}</dd></div>
@@ -1135,8 +1154,9 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
             <button className="finance-danger" disabled={busy || voidReason.trim().length < 3}>{busy ? 'Anulando…' : 'Confirmar anulación'}</button>
             <button className="finance-secondary" type="button" disabled={busy} onClick={() => { setVoiding(false); setVoidReason(''); }}>Cancelar</button>
           </form>}
-        </section>
-      )}
+          </div>
+        )}
+      </Dialog>
 
       <Dialog
         open={editor === 'create' || (editor === 'edit' && Boolean(selected))}
