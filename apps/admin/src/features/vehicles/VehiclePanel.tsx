@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  ArrowLeft,
   Camera,
-  ChevronRight,
   Download,
+  Eye,
   FileText,
   Gauge,
   Pencil,
@@ -19,6 +18,7 @@ import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
@@ -707,37 +707,18 @@ export function VehiclePanel({ manage, staff, onExpired }: {
             Gestión de flota, lecturas de kilometraje, documentos y conductores asignados.
           </p>
         </div>
-        {!editing && !selected && manage && (
-          <Button onClick={() => { setError(''); setMessage(''); setEditing(true); }}>
+        {manage && (
+          <Button onClick={() => { setError(''); setMessage(''); setSelected(undefined); setEditing(true); }}>
             <Plus className="size-4" />
             Nuevo vehículo
           </Button>
-        )}
-        {selected && !editing && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setSelected(undefined)}>
-              <ArrowLeft className="size-4" />
-              Volver al listado
-            </Button>
-            {manage && (
-              <Button size="sm" onClick={() => setEditing(true)}>
-                <Pencil className="size-3.5" />
-                Editar vehículo
-              </Button>
-            )}
-          </div>
         )}
       </div>
 
       {error && <Alert variant="destructive">{error}</Alert>}
       {message && <Alert variant="success">{message}</Alert>}
 
-      {editing ? (
-        <VehicleForm current={selected} onSave={save} onCancel={() => setEditing(false)} onError={fail} />
-      ) : selected ? (
-        <VehicleDetails vehicle={selected} manage={manage} staff={staff} onChange={reloadSelected} fail={fail} notify={notify} />
-      ) : (
-        <>
+      <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader className="pb-2">
@@ -827,16 +808,12 @@ export function VehiclePanel({ manage, staff, onExpired }: {
                       <TableHead>Tipo</TableHead>
                       <TableHead>Kilometraje</TableHead>
                       <TableHead>Estado</TableHead>
-                      <TableHead className="text-right">Detalle</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {items.rows.map((item) => (
-                      <TableRow
-                        key={item.id}
-                        className="cursor-pointer"
-                        onClick={() => setSelected(item)}
-                      >
+                      <TableRow key={item.id}>
                         <TableCell>
                           <div className="font-mono font-semibold">{item.plate}</div>
                           <div className="text-xs text-muted-foreground">{item.code}</div>
@@ -853,15 +830,33 @@ export function VehiclePanel({ manage, staff, onExpired }: {
                           <Badge variant={statusBadgeVariant(item.status)}>{vehicleStates[item.status]}</Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={(event) => { event.stopPropagation(); setSelected(item); }}
-                          >
-                            Ver
-                            <ChevronRight className="size-4" />
-                          </Button>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelected(item)}
+                              title="Ver detalle"
+                            >
+                              <Eye className="size-4" />
+                            </Button>
+                            {manage && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setError('');
+                                  setMessage('');
+                                  setSelected(item);
+                                  setEditing(true);
+                                }}
+                                title="Editar vehículo"
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -872,7 +867,42 @@ export function VehiclePanel({ manage, staff, onExpired }: {
             </CardContent>
           </Card>
         </>
-      )}
+
+      <Dialog
+        open={editing}
+        onClose={() => setEditing(false)}
+        title={selected ? `Editar vehículo ${selected.plate}` : 'Nuevo vehículo'}
+        description="Completa los datos básicos, técnicos y de compra de la unidad."
+        className="max-h-[90dvh] max-w-3xl overflow-y-auto"
+      >
+        {editing && (
+          <VehicleForm
+            current={selected}
+            onSave={save}
+            onCancel={() => setEditing(false)}
+            onError={fail}
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selected) && !editing}
+        onClose={() => setSelected(undefined)}
+        title={selected ? `${selected.plate} · ${selected.brand} ${selected.model}` : 'Detalle del vehículo'}
+        description={selected ? `Código ${selected.code} · ${selected.vehicleType.name}` : undefined}
+        className="max-h-[90dvh] max-w-4xl overflow-y-auto"
+      >
+        {selected && !editing && (
+          <VehicleDetails
+            vehicle={selected}
+            manage={manage}
+            staff={staff}
+            onChange={reloadSelected}
+            fail={fail}
+            notify={notify}
+          />
+        )}
+      </Dialog>
     </section>
   );
 }

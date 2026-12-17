@@ -21,6 +21,7 @@ import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
@@ -301,15 +302,6 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
     }
   }
 
-  if (form) {
-    return (
-      <div className="space-y-4">
-        {error && <Alert variant="destructive">{error}</Alert>}
-        <CatalogForm catalog={catalog} entry={form.entry} save={save} cancel={() => setForm(undefined)} fail={fail} />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
       {error && <Alert variant="destructive">{error}</Alert>}
@@ -423,6 +415,24 @@ function CatalogList({ catalog, onExpired }: { catalog: CatalogKey; onExpired: O
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(form)}
+        onClose={() => setForm(undefined)}
+        title={form?.entry ? `Editar · ${form.entry.name}` : `Nuevo en ${catalogLabels[catalog]}`}
+        description={catalogDescriptions[catalog]}
+        className="max-h-[90dvh] max-w-2xl overflow-y-auto"
+      >
+        {form && (
+          <CatalogForm
+            catalog={catalog}
+            entry={form.entry}
+            save={save}
+            cancel={() => setForm(undefined)}
+            fail={fail}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }

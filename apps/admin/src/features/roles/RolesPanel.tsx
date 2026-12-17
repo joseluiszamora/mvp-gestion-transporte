@@ -5,6 +5,7 @@ import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
@@ -118,31 +119,25 @@ export function RolesPanel({
             Configura los 4 roles base (Administrador, Supervisor, Conductor y Consulta) o crea roles personalizados.
           </p>
         </div>
-        {creating || editing ? (
-          <Button variant="outline" size="sm" onClick={() => { setCreating(false); setEditing(null); setError(''); }}>
-            <ArrowLeft className="size-4" />
-            Volver a roles
-          </Button>
-        ) : canManage ? (
+        {canManage && (
           <Button onClick={() => { setCreating(true); setError(''); setMessage(''); }}>
             <Plus className="size-4" />
             Nuevo rol
           </Button>
-        ) : null}
+        )}
       </div>
 
       {error && <Alert variant="destructive">{error}</Alert>}
       {message && <Alert variant="success">{message}</Alert>}
 
-      {creating || editing ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{editing ? `Editar rol · ${editing.name} (${editing.code})` : 'Nuevo rol'}</CardTitle>
-            <CardDescription>
-              Selecciona los permisos habilitados para este rol. Los cambios aplican de inmediato a sus usuarios.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+      <Dialog
+        open={creating || Boolean(editing)}
+        onClose={() => { setCreating(false); setEditing(null); setError(''); }}
+        title={editing ? `Editar rol · ${editing.name} (${editing.code})` : 'Nuevo rol'}
+        description="Selecciona los permisos habilitados para este rol. Los cambios aplican de inmediato a sus usuarios."
+        className="max-h-[90dvh] max-w-3xl overflow-y-auto"
+      >
+        {(creating || editing) && (
             <form key={editing?.id ?? 'new-role'} className="space-y-5" onSubmit={(event) => void submit(event)} aria-busy={busy}>
               <div className="grid gap-4 sm:grid-cols-2">
                 {!editing && (
@@ -195,10 +190,10 @@ export function RolesPanel({
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
+        )}
+      </Dialog>
+
+      <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {basicRoles.map((role) => (
               <Card key={role.id}>
@@ -269,7 +264,6 @@ export function RolesPanel({
             </CardContent>
           </Card>
         </>
-      )}
     </section>
   );
 }

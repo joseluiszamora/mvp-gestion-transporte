@@ -6,6 +6,7 @@ import { Avatar } from '../../components/ui/avatar';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
@@ -183,31 +184,39 @@ export function PasswordAdmin({ ownId, onSessionEnded }: { ownId: string; onSess
             Administra usuarios del sistema web y conductores de la aplicación móvil, sus roles y contraseñas.
           </p>
         </div>
-        {mode.kind === 'list' ? (
-          <Button onClick={() => { setError(''); setMessage(''); setMode({ kind: 'create' }); }}>
-            <UserPlus className="size-4" />
-            Nuevo usuario
-          </Button>
-        ) : (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => { setMode({ kind: 'list' }); setError(''); }}>
-            <ArrowLeft className="size-4" />
-            Volver a usuarios
-          </Button>
-        )}
+        <Button onClick={() => { setError(''); setMessage(''); setMode({ kind: 'create' }); }}>
+          <UserPlus className="size-4" />
+          Nuevo usuario
+        </Button>
       </div>
 
       {message && <Alert variant="success">{message}</Alert>}
       {error && <Alert variant="destructive">{error}</Alert>}
 
-      {mode.kind === 'create' && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle>Nuevo usuario</CardTitle>
-            <CardDescription>Crea una cuenta para acceso web (Administrador, Supervisor, Consulta) o app móvil (Conductor).</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-5" onSubmit={(event) => void handleCreate(event)} aria-busy={busy}>
-              <div className="grid gap-4 sm:grid-cols-2">
+      <Dialog
+        open={mode.kind !== 'list'}
+        onClose={() => { setMode({ kind: 'list' }); setError(''); }}
+        title={
+          mode.kind === 'create'
+            ? 'Nuevo usuario'
+            : mode.kind === 'edit'
+              ? `Editar usuario · ${mode.account.name}`
+              : mode.kind === 'password'
+                ? `Cambiar contraseña · ${mode.account.name}`
+                : ''
+        }
+        description={
+          mode.kind === 'create'
+            ? 'Crea una cuenta para acceso web (Administrador, Supervisor, Consulta) o app móvil (Conductor).'
+            : mode.kind === 'edit' || mode.kind === 'password'
+              ? mode.account.emailNormalized
+              : undefined
+        }
+        className="max-h-[90dvh] max-w-2xl overflow-y-auto"
+      >
+        {mode.kind === 'create' && (
+          <form className="space-y-5" onSubmit={(event) => void handleCreate(event)} aria-busy={busy}>
+            <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="usr-name">Nombre completo *</Label>
                   <Input id="usr-name" name="name" required maxLength={150} placeholder="Ej. Juan Pérez" />
@@ -252,23 +261,10 @@ export function PasswordAdmin({ ownId, onSessionEnded }: { ownId: string; onSess
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+        )}
 
-      {mode.kind === 'edit' && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Avatar initials={initialsFrom(mode.account.name)} />
-              <div>
-                <CardTitle>Editar usuario · {mode.account.name}</CardTitle>
-                <CardDescription>{mode.account.emailNormalized}</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <form key={mode.account.id} className="space-y-5" onSubmit={(event) => void handleEdit(event)} aria-busy={busy}>
+        {mode.kind === 'edit' && (
+          <form key={mode.account.id} className="space-y-5" onSubmit={(event) => void handleEdit(event)} aria-busy={busy}>
               <div className="space-y-1.5">
                 <Label htmlFor="edit-name">Nombre completo *</Label>
                 <Input id="edit-name" name="name" required maxLength={150} defaultValue={mode.account.name} />
@@ -313,23 +309,10 @@ export function PasswordAdmin({ ownId, onSessionEnded }: { ownId: string; onSess
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+        )}
 
-      {mode.kind === 'password' && (
-        <Card className="max-w-xl">
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Avatar initials={initialsFrom(mode.account.name)} />
-              <div>
-                <CardTitle>Cambiar contraseña · {mode.account.name}</CardTitle>
-                <CardDescription>{mode.account.emailNormalized}</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <form key={mode.account.id} className="space-y-4" onSubmit={(event) => void handleChangePassword(event)} aria-busy={busy}>
+        {mode.kind === 'password' && (
+          <form key={mode.account.id} className="space-y-4" onSubmit={(event) => void handleChangePassword(event)} aria-busy={busy}>
               <div className="space-y-1.5">
                 <Label htmlFor="pwd-new">Nueva contraseña (mínimo 12 caracteres) *</Label>
                 <Input id="pwd-new" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
@@ -350,12 +333,10 @@ export function PasswordAdmin({ ownId, onSessionEnded }: { ownId: string; onSess
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      )}
+        )}
+      </Dialog>
 
-      {mode.kind === 'list' && (
-        <>
+      <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader className="pb-2">
@@ -493,7 +474,6 @@ export function PasswordAdmin({ ownId, onSessionEnded }: { ownId: string; onSess
             </CardContent>
           </Card>
         </>
-      )}
     </section>
   );
 }
