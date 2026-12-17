@@ -158,19 +158,21 @@
     @apply mt-1 text-sm text-muted-foreground;
   }
 
-  .finance-panel label {
+  .finance-panel label, .finance-form-grid label {
     @apply block text-sm font-medium text-foreground;
   }
 
-  .finance-panel input:not([type="checkbox"]), .finance-panel select, .finance-panel textarea {
+  .finance-panel input:not([type="checkbox"]), .finance-panel select, .finance-panel textarea,
+  .finance-form-grid input:not([type="checkbox"]), .finance-form-grid select, .finance-form-grid textarea {
     @apply mt-1.5 block w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
-  .finance-panel input:not([type="checkbox"]), .finance-panel select {
+  .finance-panel input:not([type="checkbox"]), .finance-panel select,
+  .finance-form-grid input:not([type="checkbox"]), .finance-form-grid select {
     @apply h-10;
   }
 
-  .finance-panel select {
+  .finance-panel select, .finance-form-grid select {
     @apply bg-card;
   }
 
