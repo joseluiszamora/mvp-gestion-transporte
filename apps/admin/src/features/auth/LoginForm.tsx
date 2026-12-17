@@ -50,7 +50,6 @@ export function LoginForm({
                       theme === 'dark' ? 'rounded-lg' : 'mix-blend-multiply',
                     )}
                   />
-                  <h1 className="text-2xl font-bold tracking-tight">Bienvenido a GOLIAT</h1>
                   <p className="text-balance text-sm text-muted-foreground">
                     {restoring
                       ? 'Comprobando tu sesión…'
@@ -112,15 +111,7 @@ export function LoginForm({
                 className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(59,130,246,0.2),transparent_48%),radial-gradient(circle_at_88%_85%,rgba(37,99,235,0.14),transparent_52%)]"
               />
 
-              <div className="relative z-10 flex items-center">
-                <img
-                  src="/brand/goliat-dark.jpg"
-                  alt="GOLIAT"
-                  className="h-10 w-auto object-contain"
-                />
-              </div>
-
-              <div className="relative z-10 space-y-4">
+              <div className="relative z-10 my-auto space-y-4">
                 <h2 className="text-xl font-semibold leading-snug tracking-tight">
                   Control integral de flota, finanzas y mantenimiento en un solo lugar.
                 </h2>
