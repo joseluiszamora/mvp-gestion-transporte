@@ -239,6 +239,17 @@ class AuthCubit extends Cubit<AuthState> {
     return _api.createClient(access, body);
   }
 
+  Future<Json> recordVehicleOdometer(String vehicleId, Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem(
+        'Sin conexión. Conéctate a internet para registrar el kilometraje.',
+        network: true,
+      );
+    }
+    return _api.recordVehicleOdometer(access, vehicleId, body);
+  }
+
   Future<void> syncNow() async {
     final engine = _syncEngine;
     final profile = state.profile;

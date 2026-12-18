@@ -119,7 +119,7 @@ export function createVehicleRouter(auth: AuthService, service: VehicleService, 
     response.json(paged(rows, query.limit));
   });
   router.post('/:id/odometer', manage, body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const result = await service.addOdometer(response.locals.actor, id.parse(request.params.id), odometerInput.parse(request.body), response.locals.requestId);
     response.status(result.created ? 201 : 200).json(result.row);
   });
