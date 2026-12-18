@@ -145,8 +145,15 @@ class _MovementScreenState extends State<MovementScreen> {
                             suppliers: state.suppliers,
                             operations: operations,
                             canManage: _cubit.canCreate,
+                            canEditSynced:
+                                _cubit.canManage &&
+                                widget.auth.state.phase == AuthPhase.online,
                             onEdit: (operation) =>
                                 _openForm(state, editing: operation),
+                            onViewDetail: () =>
+                                _openDetailSheet(state, movement),
+                            onEditSynced: () =>
+                                _openEditSyncedSheet(state, movement),
                             onRetryAttachment: _cubit.retryAttachment,
                           ),
                       ],
@@ -157,6 +164,294 @@ class _MovementScreenState extends State<MovementScreen> {
       );
     },
   );
+
+  Future<void> _openDetailSheet(MovementState state, Json movement) async {
+    final type = movement['type'] as String? ?? 'EXPENSE';
+    String? pickName(Object? nested, List<Json> list, Object? id) {
+      if (nested is Json && nested['name'] is String) {
+        return nested['name'] as String;
+      }
+      if (id is String) {
+        for (final item in list) {
+          if (item['id'] == id && item['name'] is String) {
+            return item['name'] as String;
+          }
+        }
+      }
+      return null;
+    }
+
+    String? pickVehicle(Object? nested, List<Json> list, Object? id) {
+      if (nested is Json) {
+        return '${nested['code'] ?? ''} · ${nested['plate'] ?? ''}';
+      }
+      if (id is String) {
+        for (final item in list) {
+          if (item['id'] == id) {
+            return '${item['code'] ?? ''} · ${item['plate'] ?? ''}';
+          }
+        }
+      }
+      return null;
+    }
+
+    final category = pickName(
+      movement['category'],
+      state.categories,
+      movement['categoryId'],
+    );
+    final paymentMethod = pickName(
+      movement['paymentMethod'],
+      state.paymentMethods,
+      movement['paymentMethodId'],
+    );
+    final vehicle = pickVehicle(
+      movement['vehicle'],
+      state.vehicles,
+      movement['vehicleId'],
+    );
+    final supplier = pickName(
+      movement['supplier'],
+      state.suppliers,
+      movement['supplierId'],
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${type == 'INCOME' ? 'Ingreso' : 'Egreso'} · Bs ${movement['amount'] ?? '0.00'}',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              Text('Fecha: ${movement['operationDate'] ?? '—'}'),
+              Text('Categoría: ${category ?? '—'}'),
+              Text('Forma de pago: ${paymentMethod ?? '—'}'),
+              Text('Vehículo: ${vehicle ?? 'General'}'),
+              if (supplier != null) Text('Proveedor: $supplier'),
+              if (movement['reference'] != null &&
+                  (movement['reference'] as String).isNotEmpty)
+                Text('Referencia: ${movement['reference']}'),
+              if (movement['description'] != null &&
+                  (movement['description'] as String).isNotEmpty)
+                Text('Descripción: ${movement['description']}'),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openEditSyncedSheet(MovementState state, Json movement) async {
+    final id = movement['id'] as String;
+    final type = movement['type'] as String? ?? 'EXPENSE';
+    final version = (movement['version'] as num?)?.toInt() ?? 1;
+    final amountCtrl = TextEditingController(
+      text: movement['amount']?.toString() ?? '',
+    );
+    final dateCtrl = TextEditingController(
+      text: movement['operationDate']?.toString() ?? '',
+    );
+    final refCtrl = TextEditingController(
+      text: movement['reference']?.toString() ?? '',
+    );
+    final descCtrl = TextEditingController(
+      text: movement['description']?.toString() ?? '',
+    );
+    final availableCategories = state.categories
+        .where((c) => c['active'] != false && c['type'] == type)
+        .toList();
+    String? categoryId =
+        (movement['category'] is Json
+            ? (movement['category'] as Json)['id'] as String?
+            : null) ??
+        movement['categoryId'] as String?;
+    if (!availableCategories.any((c) => c['id'] == categoryId)) {
+      categoryId = availableCategories.isNotEmpty
+          ? availableCategories.first['id'] as String?
+          : null;
+    }
+    final availableMethods = state.paymentMethods
+        .where((m) => m['active'] != false)
+        .toList();
+    String? paymentMethodId =
+        (movement['paymentMethod'] is Json
+            ? (movement['paymentMethod'] as Json)['id'] as String?
+            : null) ??
+        movement['paymentMethodId'] as String?;
+    if (!availableMethods.any((m) => m['id'] == paymentMethodId)) {
+      paymentMethodId = availableMethods.isNotEmpty
+          ? availableMethods.first['id'] as String?
+          : null;
+    }
+    bool saving = false;
+    String? formError;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Editar ${type == 'INCOME' ? 'ingreso' : 'egreso'}',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+                if (formError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    formError!,
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'Importe (Bs)'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: dateCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Fecha de operación (YYYY-MM-DD)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (availableCategories.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: categoryId,
+                    decoration: const InputDecoration(labelText: 'Categoría'),
+                    items: [
+                      for (final c in availableCategories)
+                        DropdownMenuItem(
+                          value: c['id'] as String,
+                          child: Text(c['name'] as String? ?? ''),
+                        ),
+                    ],
+                    onChanged: (v) => setSheetState(() => categoryId = v),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (availableMethods.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: paymentMethodId,
+                    decoration: const InputDecoration(
+                      labelText: 'Método de pago',
+                    ),
+                    items: [
+                      for (final m in availableMethods)
+                        DropdownMenuItem(
+                          value: m['id'] as String,
+                          child: Text(m['name'] as String? ?? ''),
+                        ),
+                    ],
+                    onChanged: (v) => setSheetState(() => paymentMethodId = v),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: refCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Referencia (opcional)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Descripción (opcional)',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final amount = normalizeMovementAmount(
+                            amountCtrl.text,
+                          );
+                          if (amount == null) {
+                            setSheetState(
+                              () => formError = 'Ingresa un importe válido.',
+                            );
+                            return;
+                          }
+                          setSheetState(() {
+                            saving = true;
+                            formError = null;
+                          });
+                          try {
+                            await widget.auth.updateMovement(id, {
+                              'version': version,
+                              'amount': amount,
+                              'operationDate': dateCtrl.text.trim(),
+                              'categoryId': ?categoryId,
+                              'paymentMethodId': ?paymentMethodId,
+                              'reference': refCtrl.text.trim().isEmpty
+                                  ? null
+                                  : refCtrl.text.trim(),
+                              'description': descCtrl.text.trim().isEmpty
+                                  ? null
+                                  : descCtrl.text.trim(),
+                            });
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } catch (e) {
+                            setSheetState(() {
+                              saving = false;
+                              formError = e is AuthProblem
+                                  ? e.message
+                                  : 'No se pudo actualizar el movimiento.';
+                            });
+                          }
+                        },
+                  child: Text(saving ? 'Guardando…' : 'Guardar cambios'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    amountCtrl.dispose();
+    dateCtrl.dispose();
+    refCtrl.dispose();
+    descCtrl.dispose();
+
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Movimiento actualizado correctamente.')),
+      );
+      await _cubit.load(synchronize: true);
+    }
+  }
 
   Future<void> _openForm(
     MovementState state, {
@@ -1037,7 +1332,10 @@ class _MovementCard extends StatelessWidget {
     required this.suppliers,
     required this.operations,
     required this.canManage,
+    required this.canEditSynced,
     required this.onEdit,
+    required this.onViewDetail,
+    required this.onEditSynced,
     required this.onRetryAttachment,
   });
 
@@ -1048,7 +1346,10 @@ class _MovementCard extends StatelessWidget {
   final List<Json> suppliers;
   final List<PendingSyncOperation> operations;
   final bool canManage;
+  final bool canEditSynced;
   final ValueChanged<PendingSyncOperation> onEdit;
+  final VoidCallback onViewDetail;
+  final VoidCallback onEditSynced;
   final ValueChanged<String> onRetryAttachment;
 
   @override
@@ -1117,10 +1418,23 @@ class _MovementCard extends StatelessWidget {
                   'Bs $amount',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
+                IconButton(
+                  tooltip: 'Ver detalle',
+                  onPressed: onViewDetail,
+                  icon: const Icon(Icons.visibility_outlined),
+                ),
                 if (editableOperation case final operationToEdit?)
                   IconButton(
                     tooltip: 'Editar antes de enviar',
                     onPressed: () => onEdit(operationToEdit),
+                    icon: const Icon(Icons.edit_outlined),
+                  )
+                else if (canEditSynced &&
+                    localStatus == 'synced' &&
+                    (movement['status'] ?? 'ACTIVE') == 'ACTIVE')
+                  IconButton(
+                    tooltip: 'Editar movimiento',
+                    onPressed: onEditSynced,
                     icon: const Icon(Icons.edit_outlined),
                   ),
               ],

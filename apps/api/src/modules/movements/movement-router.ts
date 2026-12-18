@@ -86,7 +86,7 @@ export function createMovementRouter(
     response.status(result.created ? 201 : 200).json(result.row);
   });
   router.patch('/:id', requirePermission(auth, movementPermissions.manage), body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     response.json(await service.update(
       response.locals.actor,
       id.parse(request.params.id),

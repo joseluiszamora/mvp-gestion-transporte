@@ -150,6 +150,9 @@ class AuthApi implements SyncApiClient {
     Json body,
   ) => _request('/vehicles/$vehicleId/odometer', bearer: access, body: body);
 
+  Future<Json> updateMovement(String access, String id, Json body) =>
+      _request('/movements/$id', bearer: access, body: body, method: 'PATCH');
+
   @override
   Future<SyncJson> registerDevice(String accessToken, String installationId) =>
       _request(
