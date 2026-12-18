@@ -2,6 +2,7 @@ import { authenticatedRequest } from '../auth/api';
 
 export const catalogLabels = {
   'financial-categories': 'Categorías financieras',
+  'financial-periods': 'Periodos financieros',
   'payment-methods': 'Métodos de pago',
   units: 'Unidades de medida',
   'fuel-types': 'Combustibles',

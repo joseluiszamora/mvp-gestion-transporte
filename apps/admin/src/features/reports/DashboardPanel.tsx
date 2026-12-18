@@ -7,8 +7,11 @@ import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Select } from '../../components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { ApiError, errorMessage } from '../auth/api';
+import { catalogApi } from '../catalogs/api';
+import type { Entry } from '../catalogs/api';
 import { reportApi } from './api';
 import type { DashboardReport, ReportFilters } from './api';
 
@@ -20,6 +23,7 @@ export function DashboardPanel({
   onExpired: (message: string) => void;
 }) {
   const [filters, setFilters] = useState<ReportFilters>({});
+  const [periods, setPeriods] = useState<Entry[]>([]);
   const [report, setReport] = useState<DashboardReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
@@ -46,6 +50,17 @@ export function DashboardPanel({
   }, [handleFailure]);
 
   useEffect(() => {
+    let cancelled = false;
+    catalogApi.options().then((res) => {
+      if (!cancelled) {
+        const list = [...(res.catalogs['financial-periods'] ?? [])].sort((a, b) => (b.code ?? '').localeCompare(a.code ?? ''));
+        setPeriods(list);
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     void load(filters);
   }, [filters, load]);
 
@@ -53,6 +68,7 @@ export function DashboardPanel({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setFilters({
+      periodId: String(form.get('periodId') ?? '') || undefined,
       from: String(form.get('from') ?? '') || undefined,
       to: String(form.get('to') ?? '') || undefined,
     });
@@ -106,7 +122,16 @@ export function DashboardPanel({
 
       <Card>
         <CardContent className="pt-5">
-          <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3" onSubmit={applyFilters}>
+          <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4" onSubmit={applyFilters}>
+            <div className="space-y-1.5">
+              <Label htmlFor="dash-period">Periodo</Label>
+              <Select id="dash-period" name="periodId" defaultValue={filters.periodId ?? ''}>
+                <option value="">Todos los periodos</option>
+                {periods.map((entry) => (
+                  <option key={entry.id} value={entry.id}>{entry.name}</option>
+                ))}
+              </Select>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="dash-from">Desde</Label>
               <Input id="dash-from" name="from" type="date" defaultValue={filters.from ?? ''} />

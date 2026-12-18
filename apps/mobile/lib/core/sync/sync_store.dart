@@ -265,6 +265,7 @@ class SyncStore {
 
   static const _catalogTypes = {
     'financial-categories',
+    'financial-periods',
     'payment-methods',
     'units',
     'fuel-types',

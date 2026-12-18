@@ -296,6 +296,23 @@ class _MovementScreenState extends State<MovementScreen> {
           ? availableMethods.first['id'] as String?
           : null;
     }
+    final availablePeriods = state.periods
+        .where((p) => p['active'] != false)
+        .toList();
+    String? periodId =
+        (movement['period'] is Json
+            ? (movement['period'] as Json)['id'] as String?
+            : null) ??
+        movement['periodId'] as String?;
+    if (!availablePeriods.any((p) => p['id'] == periodId)) {
+      final currentCode = _laPazToday().substring(0, 7);
+      final match = availablePeriods.where((p) => p['code'] == currentCode);
+      periodId = match.isNotEmpty
+          ? match.first['id'] as String?
+          : (availablePeriods.isNotEmpty
+                ? availablePeriods.first['id'] as String?
+                : null);
+    }
     bool saving = false;
     String? formError;
 
@@ -375,6 +392,21 @@ class _MovementScreenState extends State<MovementScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (availablePeriods.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: periodId,
+                    decoration: const InputDecoration(labelText: 'Periodo'),
+                    items: [
+                      for (final p in availablePeriods)
+                        DropdownMenuItem(
+                          value: p['id'] as String,
+                          child: Text(p['name'] as String? ?? ''),
+                        ),
+                    ],
+                    onChanged: (v) => setSheetState(() => periodId = v),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: refCtrl,
                   decoration: const InputDecoration(
@@ -414,6 +446,7 @@ class _MovementScreenState extends State<MovementScreen> {
                               'operationDate': dateCtrl.text.trim(),
                               'categoryId': ?categoryId,
                               'paymentMethodId': ?paymentMethodId,
+                              'periodId': ?periodId,
                               'reference': refCtrl.text.trim().isEmpty
                                   ? null
                                   : refCtrl.text.trim(),
@@ -463,6 +496,7 @@ class _MovementScreenState extends State<MovementScreen> {
           cubit: _cubit,
           categories: state.categories,
           paymentMethods: state.paymentMethods,
+          periods: state.periods,
           suppliers: state.suppliers,
           vehicles: state.vehicles,
           requireVehicle: !_cubit.canManage,
@@ -478,6 +512,7 @@ class MovementFormScreen extends StatefulWidget {
     required this.cubit,
     required this.categories,
     required this.paymentMethods,
+    required this.periods,
     required this.suppliers,
     required this.vehicles,
     required this.requireVehicle,
@@ -488,6 +523,7 @@ class MovementFormScreen extends StatefulWidget {
   final MovementCubit cubit;
   final List<Json> categories;
   final List<Json> paymentMethods;
+  final List<Json> periods;
   final List<Json> suppliers;
   final List<Json> vehicles;
   final bool requireVehicle;
@@ -510,6 +546,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
   late String? _incomeMode;
   late String? _categoryId;
   late String? _paymentMethodId;
+  late String? _periodId;
   late String? _supplierId;
   late String? _vehicleId;
   late String? _fuelTypeId;
@@ -600,6 +637,17 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
     _incomeMode = payload['incomeMode'] as String? ?? 'SERVICE';
     _categoryId = payload['categoryId'] as String?;
     _paymentMethodId = payload['paymentMethodId'] as String?;
+    final activePeriods = widget.periods.where((p) => p['active'] != false).toList();
+    final savedPeriod = payload['periodId'] as String?;
+    if (savedPeriod != null && activePeriods.any((p) => p['id'] == savedPeriod)) {
+      _periodId = savedPeriod;
+    } else {
+      final currentCode = _laPazToday().substring(0, 7);
+      final match = activePeriods.where((p) => p['code'] == currentCode);
+      _periodId = match.isNotEmpty
+          ? match.first['id'] as String?
+          : (activePeriods.isNotEmpty ? activePeriods.first['id'] as String? : null);
+    }
     _supplierId = payload['supplierId'] as String?;
     _vehicleId = payload['vehicleId'] as String?;
     _fuelTypeId = fuel['fuelTypeId'] as String?;
@@ -754,6 +802,27 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
                   value == null ? 'Selecciona una forma de pago.' : null,
             ),
             const SizedBox(height: 12),
+            if (widget.periods.where((row) => row['active'] != false).isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _periodId,
+                decoration: const InputDecoration(labelText: 'Periodo'),
+                items: widget.periods
+                    .where((row) => row['active'] != false)
+                    .map(
+                      (row) => DropdownMenuItem<String>(
+                        value: row['id'] as String,
+                        child: Text(row['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _periodId = value),
+                validator: (value) =>
+                    value == null ? 'Selecciona un periodo.' : null,
+              ),
+              const SizedBox(height: 12),
+            ],
             DropdownButtonFormField<String>(
               key: ValueKey('vehicle-$_type-$_isFuel-${widget.requireVehicle}'),
               initialValue: _availableVehicles.any((row) => row['id'] == _vehicleId)
@@ -1299,6 +1368,7 @@ class _MovementFormScreenState extends State<MovementFormScreen> {
         'vehicleId': _vehicleId,
         'categoryId': _categoryId,
         'paymentMethodId': _paymentMethodId,
+        'periodId': ?_periodId,
         'supplierId': _supplierId,
         'amount': finalAmount,
         'description': _description.text.trim().isEmpty

@@ -13,6 +13,7 @@ const reportFilters = z.strictObject({
   vehicleId: uuid.optional(),
   categoryId: uuid.optional(),
   paymentMethodId: uuid.optional(),
+  periodId: uuid.optional(),
   createdBy: uuid.optional(),
 }).refine(({ from, to }) => !from || !to || from <= to, {
   message: 'El rango de fechas es inválido.',
@@ -25,6 +26,7 @@ const exportQuery = z.strictObject({
   vehicleId: uuid.optional(),
   categoryId: uuid.optional(),
   paymentMethodId: uuid.optional(),
+  periodId: uuid.optional(),
   createdBy: uuid.optional(),
 }).refine(({ from, to }) => !from || !to || from <= to, {
   message: 'El rango de fechas es inválido.',

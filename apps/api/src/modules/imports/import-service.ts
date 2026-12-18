@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { ensureFinancialPeriod } from '../catalogs/financial-period-helper.js';
 import ExcelJS from 'exceljs';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -591,6 +592,8 @@ export function createImportService(db: PrismaClient) {
           }
 
           const movementId = randomUUID();
+          const opDate = new Date(`${payload.operationDate}T00:00:00.000Z`);
+          const period = await ensureFinancialPeriod(tx, actor.companyId, opDate);
           const hash = createHash('sha256')
             .update(`import:${batch.id}:${row.rowNumber}:${JSON.stringify(payload)}`)
             .digest('hex');
@@ -604,10 +607,11 @@ export function createImportService(db: PrismaClient) {
               vehicleId: payload.vehicleId,
               categoryId: payload.categoryId,
               paymentMethodId: payload.paymentMethodId,
+              periodId: period.id,
               amount: new Prisma.Decimal(payload.amount),
               description: payload.description,
               reference: payload.reference,
-              operationDate: new Date(`${payload.operationDate}T00:00:00.000Z`),
+              operationDate: opDate,
               createdBy: actor.userId,
               creationHash: hash,
               externalId: payload.externalId,

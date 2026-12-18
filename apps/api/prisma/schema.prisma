@@ -52,6 +52,7 @@ model Company {
   themes                CompanyTheme[]
   clients               Client[]
   trips                 Trip[]
+  financialPeriods      FinancialPeriod[]
 
   @@map("companies")
 }
@@ -278,6 +279,23 @@ model PaymentMethod {
   @@map("payment_methods")
 }
 
+model FinancialPeriod {
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String              @map("company_id") @db.Uuid
+  code      String
+  name      String
+  active    Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements FinancialMovement[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@index([companyId, active, id])
+  @@map("financial_periods")
+}
+
 model Supplier {
   id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId String              @map("company_id") @db.Uuid
@@ -424,8 +442,12 @@ model FinancialMovement {
   tripId        String? @map("trip_id") @db.Uuid
   trip          Trip?   @relation(fields: [tripId], references: [id], onDelete: SetNull, onUpdate: Restrict)
 
+  periodId      String          @map("period_id") @db.Uuid
+  period        FinancialPeriod @relation(fields: [companyId, periodId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
   @@unique([companyId, id])
   @@index([companyId, operationDate, status, id])
+  @@index([companyId, periodId, status, id])
   @@index([companyId, vehicleId, operationDate, status, id])
   @@index([companyId, categoryId, operationDate])
   @@index([companyId, tripId])

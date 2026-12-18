@@ -6,6 +6,7 @@ export type ReportFilters = {
   vehicleId?: string;
   categoryId?: string;
   paymentMethodId?: string;
+  periodId?: string;
 };
 
 export type DashboardReport = {

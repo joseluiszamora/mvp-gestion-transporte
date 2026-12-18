@@ -75,6 +75,7 @@ export type Movement = {
   vehicle: { id: string; code: string; plate: string } | null;
   category: { id: string; name: string; type: MovementType; kind: 'GENERAL' | 'FUEL' | 'PART' };
   paymentMethod: { id: string; name: string };
+  period?: { id: string; code: string; name: string };
   supplier: { id: string; name: string } | null;
   relatedUser: { id: string; name: string; emailNormalized: string } | null;
   fundingSource: FundingSource;
@@ -108,6 +109,7 @@ export type MovementFilters = {
   vehicleId?: string;
   categoryId?: string;
   paymentMethodId?: string;
+  periodId?: string;
 };
 export type MovementInput = {
   type: MovementType;
@@ -115,6 +117,7 @@ export type MovementInput = {
   vehicleId: string | null;
   categoryId: string;
   paymentMethodId: string;
+  periodId: string;
   supplierId: string | null;
   relatedUserId: string | null;
   fundingSource: FundingSource;

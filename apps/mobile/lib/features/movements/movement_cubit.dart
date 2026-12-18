@@ -14,6 +14,7 @@ class MovementState {
     this.movements = const [],
     this.categories = const [],
     this.paymentMethods = const [],
+    this.periods = const [],
     this.suppliers = const [],
     this.vehicles = const [],
     this.operations = const [],
@@ -26,6 +27,7 @@ class MovementState {
   final List<Json> movements;
   final List<Json> categories;
   final List<Json> paymentMethods;
+  final List<Json> periods;
   final List<Json> suppliers;
   final List<Json> vehicles;
   final List<PendingSyncOperation> operations;
@@ -61,6 +63,7 @@ class MovementCubit extends Cubit<MovementState> {
         movements: state.movements,
         categories: state.categories,
         paymentMethods: state.paymentMethods,
+        periods: state.periods,
         suppliers: state.suppliers,
         vehicles: state.vehicles,
         operations: state.operations,
@@ -86,12 +89,13 @@ class MovementCubit extends Cubit<MovementState> {
         auth.cachedMovements(),
         auth.cachedCatalog('financial-categories'),
         auth.cachedCatalog('payment-methods'),
+        auth.cachedCatalog('financial-periods'),
         auth.cachedCatalog('suppliers'),
         auth.cachedVehicles(),
         auth.outbox(),
       ]);
       final serverMovements = values[0] as List<Json>;
-      final operations = values[5] as List<PendingSyncOperation>;
+      final operations = values[6] as List<PendingSyncOperation>;
       final history = <String, Json>{
         for (final movement in serverMovements)
           movement['id'] as String: movement,
@@ -126,14 +130,17 @@ class MovementCubit extends Cubit<MovementState> {
             leftDate ?? DateTime(1970),
           );
         });
+      final periods = (values[3] as List<Json>).toList()
+        ..sort((a, b) => (b['code'] as String? ?? '').compareTo(a['code'] as String? ?? ''));
       emit(
         MovementState(
           loaded: true,
           movements: movements,
           categories: values[1] as List<Json>,
           paymentMethods: values[2] as List<Json>,
-          suppliers: values[3] as List<Json>,
-          vehicles: values[4] as List<Json>,
+          periods: periods,
+          suppliers: values[4] as List<Json>,
+          vehicles: values[5] as List<Json>,
           operations: operations,
           error: syncError,
           message: didSynchronize ? 'Sincronización actualizada.' : null,
@@ -167,6 +174,7 @@ class MovementCubit extends Cubit<MovementState> {
         movements: state.movements,
         categories: state.categories,
         paymentMethods: state.paymentMethods,
+        periods: state.periods,
         suppliers: state.suppliers,
         vehicles: state.vehicles,
         operations: state.operations,

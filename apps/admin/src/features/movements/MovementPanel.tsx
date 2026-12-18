@@ -22,7 +22,7 @@ import type { FundingSource, IncomeMode, Movement, MovementFilters, MovementInpu
 
 type OnExpired = (message: string) => void;
 type MovementUser = { id: string; name: string; emailNormalized: string };
-type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; suppliers: Entry[]; users: MovementUser[] };
+type MovementOptions = { categories: Entry[]; paymentMethods: Entry[]; periods: Entry[]; suppliers: Entry[]; users: MovementUser[] };
 type SaveMovement = (input: MovementInput, reason?: string) => Promise<void>;
 type PendingAttachment = { id: string; file: File };
 
@@ -149,6 +149,10 @@ function todayInBusinessZone() {
   }).format(new Date());
 }
 
+function currentMonthCodeInBusinessZone() {
+  return todayInBusinessZone().slice(0, 7);
+}
+
 function initialInput(movement?: Movement): MovementInput {
   return {
     type: movement?.type ?? 'EXPENSE',
@@ -156,6 +160,7 @@ function initialInput(movement?: Movement): MovementInput {
     vehicleId: movement?.vehicle?.id ?? null,
     categoryId: movement?.category.id ?? '',
     paymentMethodId: movement?.paymentMethod.id ?? '',
+    periodId: movement?.period?.id ?? '',
     supplierId: movement?.supplier?.id ?? null,
     relatedUserId: movement?.relatedUser?.id ?? null,
     fundingSource: movement?.fundingSource ?? 'COMPANY',
@@ -210,6 +215,7 @@ function MovementEditor({
   const [incomeMode, setIncomeMode] = useState<IncomeMode>(defaults.incomeMode ?? 'SERVICE');
   const [categoryId, setCategoryId] = useState(defaults.categoryId);
   const [paymentMethodId, setPaymentMethodId] = useState(defaults.paymentMethodId);
+  const [periodId, setPeriodId] = useState(defaults.periodId);
   const [supplierId, setSupplierId] = useState(defaults.supplierId ?? '');
   const [relatedUserId, setRelatedUserId] = useState(defaults.relatedUserId ?? '');
   const [fundingSource, setFundingSource] = useState<FundingSource>(defaults.fundingSource);
@@ -263,6 +269,14 @@ function MovementEditor({
   useEffect(() => {
     if (!categories.some((entry) => entry.id === categoryId)) setCategoryId(categories[0]?.id ?? '');
   }, [categories, categoryId]);
+
+  useEffect(() => {
+    if (periodId && options.periods.some((entry) => entry.id === periodId)) return;
+    if (!options.periods.length) return;
+    const currentCode = currentMonthCodeInBusinessZone();
+    const match = options.periods.find((entry) => entry.code === currentCode) ?? options.periods[0];
+    if (match) setPeriodId(match.id);
+  }, [options.periods, periodId]);
 
   useEffect(() => {
     if (!isFuel) return;
@@ -378,6 +392,7 @@ function MovementEditor({
       vehicleId: chosenVehicleId,
       categoryId: String(form.get('categoryId') ?? ''),
       paymentMethodId: String(form.get('paymentMethodId') ?? ''),
+      periodId: String(form.get('periodId') ?? ''),
       supplierId: String(form.get('supplierId') ?? '').trim() || null,
       relatedUserId: String(form.get('relatedUserId') ?? '').trim() || null,
       fundingSource,
@@ -448,6 +463,12 @@ function MovementEditor({
         </label>
         <label>Fecha de operación
           <input name="operationDate" type="date" defaultValue={defaults.operationDate} required />
+        </label>
+        <label>Periodo
+          <select name="periodId" value={periodId} onChange={(event) => setPeriodId(event.target.value)} required disabled={!options.periods.length}>
+            <option value="">Selecciona un periodo</option>
+            {options.periods.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
         </label>
         <label>Vehículo{!canManage || type === 'INCOME' || isFuel ? ' (obligatorio)' : ''}
           <select name="vehicleId" value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} required={!canManage || type === 'INCOME' || isFuel}>
@@ -620,7 +641,7 @@ function MovementEditor({
 }
 
 function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
-  const [options, setOptions] = useState<MovementOptions>({ categories: [], paymentMethods: [], suppliers: [], users: [] });
+  const [options, setOptions] = useState<MovementOptions>({ categories: [], paymentMethods: [], periods: [], suppliers: [], users: [] });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleCursor, setVehicleCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -639,6 +660,7 @@ function useOptions(onExpired: OnExpired, canReadVehicles: boolean) {
           ...current,
           categories: catalogs.catalogs['financial-categories'],
           paymentMethods: catalogs.catalogs['payment-methods'],
+          periods: [...(catalogs.catalogs['financial-periods'] ?? [])].sort((a, b) => (b.code ?? '').localeCompare(a.code ?? '')),
           suppliers: catalogs.catalogs.suppliers,
         }));
       }).catch(report),
@@ -848,6 +870,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
       vehicleId: String(form.get('vehicleId') ?? '') || undefined,
       categoryId: String(form.get('categoryId') ?? '') || undefined,
       paymentMethodId: String(form.get('paymentMethodId') ?? '') || undefined,
+      periodId: String(form.get('periodId') ?? '') || undefined,
     });
   }
 
@@ -958,6 +981,12 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                 <option value="ACTIVE">Activos</option><option value="VOIDED">Anulados</option>
               </select>
             </label>
+            <label>Periodo
+              <select name="periodId" defaultValue={filters.periodId ?? ''}>
+                <option value="">Todos</option>
+                {options.periods.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
             <label>Desde<input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
             <label>Hasta<input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
             <label>Vehículo
@@ -992,6 +1021,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                 <thead>
                   <tr>
                     <th scope="col">Fecha</th>
+                    <th scope="col">Periodo</th>
                     {isIncomeView && <th scope="col">Modalidad</th>}
                     {!fixedType && <th scope="col">Tipo</th>}
                     <th scope="col">Categoría</th>
@@ -1007,6 +1037,7 @@ export function MovementPanel({ profile, onExpired, fixedType }: { profile: Prof
                 <tbody>{rows.map((row) => (
                   <tr key={row.id}>
                     <td><button className="finance-row-link" onClick={() => void openDetail(row.id)}>{row.operationDate}</button></td>
+                    <td>{row.period?.name ?? '—'}</td>
                     {isIncomeView && <td>{row.incomeMode ? movementLabels[row.incomeMode] : '—'}</td>}
                     {!fixedType && <td>{movementLabels[row.type]}{row.incomeMode ? ` · ${movementLabels[row.incomeMode]}` : ''}</td>}
                     <td>{row.category.name}</td>

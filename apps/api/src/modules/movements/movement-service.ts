@@ -8,6 +8,7 @@ import type { SyncOperation } from '../sync/sync-service.js';
 import { createMovement, fuelTotalAmount, partItemsTotal } from './movement-input.js';
 import type { CreateMovement, FuelRecordFilters, MovementFilters, PatchMovement } from './movement-input.js';
 import { movementPermissions } from './movement-permissions.js';
+import { ensureFinancialPeriod } from '../catalogs/financial-period-helper.js';
 
 export class MovementError extends Error {
   constructor(
@@ -29,6 +30,7 @@ const conflict = (message: string, details?: Record<string, unknown>) =>
 const movementView = {
   category: { select: { id: true, name: true, type: true, kind: true } },
   paymentMethod: { select: { id: true, name: true } },
+  period: { select: { id: true, code: true, name: true } },
   vehicle: { select: { id: true, code: true, plate: true } },
   supplier: { select: { id: true, name: true } },
   relatedUser: { select: { user: { select: { id: true, name: true, emailNormalized: true } } } },
@@ -89,6 +91,7 @@ function movementJson(row: MovementView) {
     vehicle: row.vehicle,
     category: row.category,
     paymentMethod: row.paymentMethod,
+    period: row.period,
     supplier: row.supplier,
     relatedUser: row.relatedUser?.user ?? null,
     fundingSource: row.fundingSource,
@@ -159,6 +162,7 @@ function creationHash(input: CreateMovement) {
     vehicleId: input.vehicleId ?? null,
     categoryId: input.categoryId,
     paymentMethodId: input.paymentMethodId,
+    periodId: input.periodId ?? null,
     supplierId: input.supplierId ?? null,
     relatedUserId: input.relatedUserId ?? null,
     fundingSource: input.fundingSource ?? 'COMPANY',
@@ -257,6 +261,13 @@ async function checkReferences(
     select: { id: true },
   })) {
     throw invalid('Selecciona un método de pago activo de tu empresa.');
+  }
+
+  if (input.periodId && !await tx.financialPeriod.findFirst({
+    where: { companyId: actor.companyId, id: input.periodId, active: true },
+    select: { id: true },
+  })) {
+    throw invalid('Selecciona un periodo financiero activo de tu empresa.');
   }
 
   if (input.supplierId && !await tx.supplier.findFirst({
@@ -522,6 +533,8 @@ async function createInTransaction(
     await validateFuelOdometerBounds(tx, actor.companyId, input.vehicleId, input.fuel.odometerKm, odometerTime, input.id);
   }
 
+  const resolvedPeriodId = input.periodId ?? (await ensureFinancialPeriod(tx, actor.companyId)).id;
+
   await tx.financialMovement.create({
     data: {
       id: input.id,
@@ -531,6 +544,7 @@ async function createInTransaction(
       vehicleId: input.vehicleId ?? null,
       categoryId: input.categoryId,
       paymentMethodId: input.paymentMethodId,
+      periodId: resolvedPeriodId,
       supplierId: input.supplierId ?? null,
       relatedUserId: input.relatedUserId ?? null,
       fundingSource: input.fundingSource ?? 'COMPANY',
@@ -611,6 +625,7 @@ function commandFrom(row: MovementView) {
     vehicleId: row.vehicleId,
     categoryId: row.categoryId,
     paymentMethodId: row.paymentMethodId,
+    periodId: row.periodId,
     supplierId: row.supplierId,
     relatedUserId: row.relatedUserId,
     fundingSource: row.fundingSource,
@@ -741,6 +756,7 @@ async function updateInTransaction(
       vehicleId: candidate.vehicleId ?? null,
       categoryId: candidate.categoryId,
       paymentMethodId: candidate.paymentMethodId,
+      periodId: candidate.periodId ?? previous.periodId,
       supplierId: candidate.supplierId ?? null,
       relatedUserId: candidate.relatedUserId ?? null,
       fundingSource: candidate.fundingSource ?? 'COMPANY',
@@ -954,6 +970,7 @@ export function createMovementService(db: PrismaClient, storage?: PrivateStorage
         vehicleId: filters.vehicleId,
         categoryId: filters.categoryId,
         paymentMethodId: filters.paymentMethodId,
+        periodId: filters.periodId,
         operationDate: filters.from || filters.to
           ? { gte: filters.from, lte: filters.to }
           : undefined,

@@ -24,6 +24,7 @@ export type ReportFilters = {
   vehicleId?: string;
   categoryId?: string;
   paymentMethodId?: string;
+  periodId?: string;
   createdBy?: string;
 };
 
@@ -93,6 +94,7 @@ export function createReportService(db: PrismaClient) {
       ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
       ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters.paymentMethodId ? { paymentMethodId: filters.paymentMethodId } : {}),
+      ...(filters.periodId ? { periodId: filters.periodId } : {}),
       ...(filters.from || filters.to
         ? {
           operationDate: {

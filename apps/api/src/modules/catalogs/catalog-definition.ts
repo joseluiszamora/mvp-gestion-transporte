@@ -27,6 +27,12 @@ export const definitions = {
     create: z.strictObject({ ...common, active: common.active.default(true) }),
     update: z.strictObject(common).partial(),
   },
+  'financial-periods': {
+    table: 'financial_periods',
+    fields: { code: 'code' },
+    create: z.strictObject({ ...common, code, active: common.active.default(true) }),
+    update: z.strictObject({ ...common, code }).partial(),
+  },
   units: {
     table: 'units_of_measure',
     fields: { code: 'code' },

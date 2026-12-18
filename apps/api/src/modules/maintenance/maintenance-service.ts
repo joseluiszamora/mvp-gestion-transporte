@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { ensureFinancialPeriod } from '../catalogs/financial-period-helper.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { buildSimplePdf } from '../reports/report-service.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -652,6 +653,7 @@ export function createMaintenanceService(db: PrismaClient) {
           if (!category) throw invalid('No hay una categoría de egreso activa para registrar el mantenimiento.');
 
           const movementId = randomUUID();
+          const period = await ensureFinancialPeriod(tx, actor.companyId, input.completedOn);
           const creationHash = createHash('sha256').update(`maintenance:${id}:${movementId}`).digest('hex');
           const workshopSuffix = existing.workshop ? ` · ${existing.workshop.name}` : '';
           await tx.financialMovement.create({
@@ -662,6 +664,7 @@ export function createMaintenanceService(db: PrismaClient) {
               vehicleId: existing.vehicleId,
               categoryId: category.id,
               paymentMethodId: paymentMethod.id,
+              periodId: period.id,
               relatedUserId: input.relatedUserId ?? null,
               fundingSource: input.fundingSource,
               amount: totalAmount,

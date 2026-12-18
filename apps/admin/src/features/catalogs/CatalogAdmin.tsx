@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
   ArrowLeft,
   Building2,
+  CalendarRange,
   ClipboardCheck,
   CreditCard,
   FileText,
@@ -39,6 +40,7 @@ const kindLabels = { GENERAL: 'General', FUEL: 'Combustible', PART: 'Repuesto' }
 
 const catalogIcons: Record<CatalogKey, typeof Tags> = {
   'financial-categories': Tags,
+  'financial-periods': CalendarRange,
   'payment-methods': CreditCard,
   units: Ruler,
   'fuel-types': Fuel,
@@ -51,6 +53,7 @@ const catalogIcons: Record<CatalogKey, typeof Tags> = {
 
 const catalogDescriptions: Record<CatalogKey, string> = {
   'financial-categories': 'Categorías y subcategorías de ingresos y egresos.',
+  'financial-periods': 'Periodos o grupos contables para imputar ingresos y egresos (ej. Noviembre 2026, Diciembre 2026).',
   'payment-methods': 'Medios de pago disponibles para movimientos.',
   units: 'Unidades de medida para combustibles y repuestos.',
   'fuel-types': 'Tipos de combustible y su unidad de medida.',
@@ -111,7 +114,7 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
       data.unitId = unitId;
       data.defaultPrice = blank(form.get('defaultPrice')) || null;
     }
-    if (catalog === 'units') data.code = blank(form.get('code'));
+    if (catalog === 'units' || catalog === 'financial-periods') data.code = blank(form.get('code'));
     if (catalog === 'suppliers') data.contact = blank(form.get('contact')) || null;
     if (catalog === 'maintenance-types') data.description = blank(form.get('description')) || null;
     setBusy(true);
@@ -145,10 +148,17 @@ function CatalogForm({ catalog, entry, save, cancel, fail }: {
               <Input id="cat-name" name="name" defaultValue={entry?.name} required maxLength={120} />
             </div>
 
-            {catalog === 'units' && (
+            {(catalog === 'units' || catalog === 'financial-periods') && (
               <div className="space-y-1.5">
                 <Label htmlFor="cat-code">Código *</Label>
-                <Input id="cat-code" name="code" defaultValue={entry?.code} required maxLength={16} placeholder="Ej. L, M3, UN" />
+                <Input
+                  id="cat-code"
+                  name="code"
+                  defaultValue={entry?.code}
+                  required
+                  maxLength={16}
+                  placeholder={catalog === 'financial-periods' ? 'Ej. 2026-12' : 'Ej. L, M3, UN'}
+                />
               </div>
             )}
 

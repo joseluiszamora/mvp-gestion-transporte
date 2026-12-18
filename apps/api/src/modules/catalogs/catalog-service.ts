@@ -8,6 +8,7 @@ import { catalogNames, manageCatalogsPermission } from './catalog-definition.js'
 import type { CatalogCreate, CatalogName, CatalogPatch, CompanyUpdate } from './catalog-definition.js';
 import { findCatalog, insertCatalog, listCatalog, updateCatalog } from './catalog-repository.js';
 import type { CatalogRecord } from './catalog-repository.js';
+import { ensureFinancialPeriod } from './financial-period-helper.js';
 
 export class CatalogError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -90,8 +91,12 @@ function companySettings(db: Pick<Prisma.TransactionClient, 'company'>, companyI
 
 export function createCatalogService(db: PrismaClient) {
   return {
-    list: (actor: Actor, catalog: CatalogName, options: Parameters<typeof listCatalog>[3]) =>
-      listCatalog(db, catalog, actor.companyId, options),
+    async list(actor: Actor, catalog: CatalogName, options: Parameters<typeof listCatalog>[3]) {
+      if (catalog === 'financial-periods') {
+        await ensureFinancialPeriod(db, actor.companyId);
+      }
+      return listCatalog(db, catalog, actor.companyId, options);
+    },
 
     async get(actor: Actor, catalog: CatalogName, id: string, showContact: boolean) {
       const row = await findCatalog(db, catalog, actor.companyId, id);
@@ -103,6 +108,7 @@ export function createCatalogService(db: PrismaClient) {
     },
 
     async snapshot(actor: Actor) {
+      await ensureFinancialPeriod(db, actor.companyId);
       return db.$transaction(async (tx) => {
         const catalogs: Partial<Record<CatalogName, CatalogRecord[]>> = {};
         for (const catalog of catalogNames) {

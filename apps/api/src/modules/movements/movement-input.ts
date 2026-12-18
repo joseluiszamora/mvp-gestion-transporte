@@ -92,6 +92,7 @@ const movementFields = {
   vehicleId: uuid.nullable().optional(),
   categoryId: uuid,
   paymentMethodId: uuid,
+  periodId: uuid.optional(),
   supplierId: uuid.nullable().optional(),
   relatedUserId: uuid.nullable().optional(),
   fundingSource: fundingSource.default('COMPANY'),
@@ -176,6 +177,7 @@ export const patchMovement = z.strictObject({
   vehicleId: uuid.nullable().optional(),
   categoryId: uuid.optional(),
   paymentMethodId: uuid.optional(),
+  periodId: uuid.optional(),
   supplierId: uuid.nullable().optional(),
   relatedUserId: uuid.nullable().optional(),
   fundingSource: fundingSource.optional(),
@@ -216,6 +218,7 @@ export const movementFilters = z.strictObject({
   vehicleId: uuid.optional(),
   categoryId: uuid.optional(),
   paymentMethodId: uuid.optional(),
+  periodId: uuid.optional(),
 }).refine(({ from, to }) => !from || !to || from <= to, {
   message: 'El rango de fechas es inválido.',
 });
