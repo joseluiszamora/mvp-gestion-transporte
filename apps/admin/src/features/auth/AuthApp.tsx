@@ -144,11 +144,13 @@ export function AuthApp() {
       list.push({ id: 'expenses', label: 'Egresos', group: 'Operación', icon: TrendingDown });
       list.push({ id: 'reimbursements', label: 'Reembolsos', group: 'Operación', icon: HandCoins });
     }
-    if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
+    if (profile.permissions.includes('trips.read') || profile.permissions.includes('trips.manage')) {
       list.push({ id: 'trips', label: 'Salidas y viajes', group: 'Operación', icon: Route });
+    }
+    if (profile.permissions.includes('vehicles.read_all') || profile.permissions.includes('vehicles.read_assigned')) {
       list.push({ id: 'vehicles', label: 'Vehículos', group: 'Operación', icon: Truck });
     }
-    if (profile.permissions.includes('vehicles.read_all')) {
+    if (profile.permissions.includes('maintenance.read') || profile.permissions.includes('maintenance.manage')) {
       list.push({ id: 'maintenance', label: 'Mantenimientos', group: 'Operación', icon: Wrench });
     }
     if (profile.permissions.includes('imports.manage')) {
@@ -157,10 +159,10 @@ export function AuthApp() {
     if (profile.permissions.includes('catalogs.manage')) {
       list.push({ id: 'catalogs', label: 'Catálogos', group: 'Administración', icon: SlidersHorizontal });
     }
-    if (profile.permissions.includes('roles.read') || profile.permissions.includes('movements.manage')) {
+    if (profile.permissions.includes('audit.read')) {
       list.push({ id: 'audit', label: 'Auditoría', group: 'Administración', icon: ShieldCheck });
     }
-    if (profile.permissions.includes('roles.read')) {
+    if (profile.permissions.includes('roles.read') || profile.permissions.includes('roles.manage')) {
       list.push({ id: 'roles', label: 'Roles y permisos', group: 'Administración', icon: Shield });
     }
     if (profile.permissions.includes('users.password.reset')) {
@@ -418,7 +420,7 @@ export function AuthApp() {
             <ReimbursementsPanel canManage={profile.permissions.includes('movements.manage')} onExpired={endSession} />
           )}
           {currentSection === 'trips' && (
-            <TripsPanel manage={profile.permissions.includes('vehicles.manage')} onExpired={endSession} />
+            <TripsPanel manage={profile.permissions.includes('trips.manage')} onExpired={endSession} />
           )}
           {currentSection === 'vehicles' && (
             <VehiclePanel
@@ -429,7 +431,7 @@ export function AuthApp() {
           )}
           {currentSection === 'maintenance' && (
             <MaintenancePanel
-              manage={profile.permissions.includes('vehicles.manage')}
+              manage={profile.permissions.includes('maintenance.manage')}
               onExpired={endSession}
             />
           )}
@@ -448,7 +450,7 @@ export function AuthApp() {
             <AuditPanel isAdmin={profile.permissions.includes('roles.read')} onExpired={endSession} />
           )}
           {currentSection === 'roles' && (
-            <RolesPanel canManage={profile.permissions.includes('users.password.reset')} onExpired={endSession} />
+            <RolesPanel canManage={profile.permissions.includes('roles.manage')} onExpired={endSession} />
           )}
             {currentSection === 'users' && (
               <PasswordAdmin ownId={profile.user.id} onSessionEnded={endSession} />
@@ -467,7 +469,7 @@ export function AuthApp() {
       <ThemeStudioDialog
         open={themeDialogOpen}
         onClose={() => setThemeDialogOpen(false)}
-        canManage={profile.permissions.includes('catalogs.manage')}
+        canManage={profile.permissions.includes('themes.manage')}
         mode={theme}
         onToggleMode={toggleTheme}
         companyThemes={companyThemes}

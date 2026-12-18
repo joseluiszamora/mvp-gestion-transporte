@@ -129,10 +129,11 @@ function summarizeMovements(
 
 export function createTripRouter(auth: AuthService, prisma: PrismaClient, origins: ReadonlySet<string>) {
   const router = createManagementRouter(origins);
-  const manage = requirePermission(auth, 'vehicles.manage');
+  const read = requirePermission(auth, 'trips.read');
+  const manage = requirePermission(auth, 'trips.manage');
   router.use(requireActor(auth));
 
-  router.get('/lookups', async (_request, response) => {
+  router.get('/lookups', read, async (_request, response) => {
     const actor = response.locals.actor;
     const [clients, vehicles, members] = await Promise.all([
       prisma.client.findMany({
@@ -168,7 +169,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
     });
   });
 
-  router.get('/clients', async (_request, response) => {
+  router.get('/clients', read, async (_request, response) => {
     const actor = response.locals.actor;
     const clients = await prisma.client.findMany({
       where: { companyId: actor.companyId },
@@ -215,7 +216,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
     response.json(updated);
   });
 
-  router.get('/', async (request, response) => {
+  router.get('/', read, async (request, response) => {
     const actor = response.locals.actor;
     const filters = listQuerySchema.parse(request.query);
     const trips = await prisma.trip.findMany({
@@ -278,7 +279,7 @@ export function createTripRouter(auth: AuthService, prisma: PrismaClient, origin
     });
   });
 
-  router.get('/:id', async (request, response) => {
+  router.get('/:id', read, async (request, response) => {
     const actor = response.locals.actor;
     const id = idParam.parse(request.params.id);
     const t = await prisma.trip.findFirst({

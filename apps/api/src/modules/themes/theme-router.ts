@@ -32,7 +32,7 @@ const idParam = z.uuid();
 
 export function createThemeRouter(auth: AuthService, prisma: PrismaClient, origins: ReadonlySet<string>) {
   const router = createManagementRouter(origins);
-  const manage = requirePermission(auth, 'catalogs.manage');
+  const manage = requirePermission(auth, 'themes.manage');
   router.use(requireActor(auth));
 
   router.get('/', async (_request, response) => {

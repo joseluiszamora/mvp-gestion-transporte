@@ -252,7 +252,7 @@ export function createRolesRouter(service: AuthService, origins: ReadonlySet<str
   router.get('/permissions', authenticate, requirePermission(service, 'roles.read'), async (_request, response) => {
     response.json({ data: await service.listPermissions() });
   });
-  router.post('/', authenticate, requirePermission(service, resetPasswordPermission), json({ limit: '16kb' }), async (request, response) => {
+  router.post('/', authenticate, requirePermission(service, 'roles.manage'), json({ limit: '16kb' }), async (request, response) => {
     guardWeb(request, origins);
     const input = createRoleBody.parse(request.body);
     const result = await service.createRole(response.locals.actor, input, response.locals.requestId);
@@ -263,7 +263,7 @@ export function createRolesRouter(service: AuthService, origins: ReadonlySet<str
       case 'created': response.status(201).json(result.role);
     }
   });
-  router.patch('/:id', authenticate, requirePermission(service, resetPasswordPermission), json({ limit: '16kb' }), async (request, response) => {
+  router.patch('/:id', authenticate, requirePermission(service, 'roles.manage'), json({ limit: '16kb' }), async (request, response) => {
     guardWeb(request, origins);
     const roleId = z.uuid().parse(request.params.id);
     const input = updateRoleBody.parse(request.body);

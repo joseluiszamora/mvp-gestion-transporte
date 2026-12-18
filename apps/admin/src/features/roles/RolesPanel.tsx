@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, Pencil, Plus, Save, Shield } from 'lucide-react';
+import { Pencil, Plus, Save, Shield } from 'lucide-react';
 import { Alert } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -21,9 +21,13 @@ const roleSummaries: Record<string, string> = {
 
 function permissionGroup(code: string): string {
   if (code.startsWith('movements.')) return 'Finanzas y Movimientos';
-  if (code.startsWith('vehicles.')) return 'Vehículos y Mantenimiento';
-  if (code.startsWith('imports.') || code.startsWith('catalogs.')) return 'Importaciones y Catálogos';
-  return 'Administración y Seguridad';
+  if (code.startsWith('trips.')) return 'Salidas, Viajes y Clientes';
+  if (code.startsWith('vehicles.')) return 'Vehículos y Odómetro';
+  if (code.startsWith('maintenance.')) return 'Mantenimientos y Fallas';
+  if (code.startsWith('imports.') || code.startsWith('catalogs.') || code.startsWith('themes.')) {
+    return 'Catálogos, Importaciones y Temas';
+  }
+  return 'Administración, Roles y Auditoría';
 }
 
 export function RolesPanel({
