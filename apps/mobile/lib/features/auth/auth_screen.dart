@@ -47,9 +47,15 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
         final profile = state.profile;
         final signedIn =
             state.phase == AuthPhase.online || state.phase == AuthPhase.offline;
+        final canTrips = profile != null &&
+            (profile.permissions.contains('trips.read') ||
+                profile.permissions.contains('trips.manage'));
         final canVehicles = profile != null &&
             (profile.permissions.contains('vehicles.read_assigned') ||
                 profile.permissions.contains('vehicles.read_all'));
+        final canMaintenance = profile != null &&
+            (profile.permissions.contains('maintenance.read') ||
+                profile.permissions.contains('maintenance.manage'));
         final canMovements = profile != null &&
             profile.permissions.any(
               (permission) =>
@@ -64,7 +70,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
           IconData selectedIcon,
           VoidCallback? onTap,
         })>[
-          if (canVehicles)
+          if (canTrips)
             (
               label: 'Viajes',
               icon: Icons.alt_route_outlined,
@@ -91,7 +97,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                 MaterialPageRoute(builder: (_) => MovementScreen(auth: cubit)),
               ),
             ),
-          if (canVehicles)
+          if (canMaintenance)
             (
               label: 'Fallas',
               icon: Icons.report_problem_outlined,
@@ -391,7 +397,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  if (canVehicles) ...[
+                  if (canTrips) ...[
                     OutlinedButton.icon(
                       onPressed: state.busy
                           ? null
@@ -406,6 +412,8 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                       label: const Text('Salidas y viajes'),
                     ),
                     const SizedBox(height: 8),
+                  ],
+                  if (canVehicles) ...[
                     OutlinedButton.icon(
                       onPressed: state.busy
                           ? null
@@ -440,7 +448,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  if (canVehicles) ...[
+                  if (canMaintenance) ...[
                     OutlinedButton.icon(
                       onPressed: state.busy
                           ? null

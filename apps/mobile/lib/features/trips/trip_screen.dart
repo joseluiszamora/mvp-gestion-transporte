@@ -23,7 +23,7 @@ class _TripScreenState extends State<TripScreen> {
   String? _error;
 
   bool get _canManage =>
-      widget.auth.state.profile?.permissions.contains('vehicles.manage') ??
+      widget.auth.state.profile?.permissions.contains('trips.manage') ??
       false;
 
   @override
