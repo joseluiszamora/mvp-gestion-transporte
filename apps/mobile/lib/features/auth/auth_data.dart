@@ -118,6 +118,26 @@ class AuthApi implements SyncApiClient {
   Future<Json> createFaultReport(String access, Json body) =>
       _request('/maintenance/fault-reports', bearer: access, body: body);
 
+  Future<List<Json>> listMaintenanceOrders(String access) async {
+    final json = await _request('/maintenance/orders', bearer: access);
+    final raw = json['data'];
+    if (raw is! List) return const [];
+    return raw.whereType<Json>().toList();
+  }
+
+  Future<List<Json>> listMaintenancePlans(String access) async {
+    final json = await _request('/maintenance/plans', bearer: access);
+    final raw = json['data'];
+    if (raw is! List) return const [];
+    return raw.whereType<Json>().toList();
+  }
+
+  Future<Json> transitionMaintenanceOrder(
+    String access,
+    String id,
+    Json body,
+  ) => _request('/maintenance/orders/$id/transition', bearer: access, body: body);
+
   Future<Json> tripLookups(String access) =>
       _request('/trips/lookups', bearer: access);
 

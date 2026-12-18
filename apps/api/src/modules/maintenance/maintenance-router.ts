@@ -59,19 +59,19 @@ export function createMaintenanceRouter(
   });
 
   router.post('/templates', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = createTemplateInput.parse(request.body);
     response.status(201).json(await service.createTemplate(response.locals.actor, input, response.locals.requestId));
   });
 
   router.patch('/templates/:id', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = updateTemplateInput.parse(request.body);
     response.json(await service.updateTemplate(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.post('/templates/:id/assign', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = assignTemplateInput.parse(request.body);
     response.status(201).json(await service.assignTemplate(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
@@ -82,13 +82,13 @@ export function createMaintenanceRouter(
   });
 
   router.post('/workshops', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = createWorkshopInput.parse(request.body);
     response.status(201).json(await service.createWorkshop(response.locals.actor, input, response.locals.requestId));
   });
 
   router.patch('/workshops/:id', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = updateWorkshopInput.parse(request.body);
     response.json(await service.updateWorkshop(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
@@ -100,13 +100,13 @@ export function createMaintenanceRouter(
   });
 
   router.post('/plans', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = createPlanInput.parse(request.body);
     response.status(201).json(await service.createPlan(response.locals.actor, input, response.locals.requestId));
   });
 
   router.patch('/plans/:id', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = updatePlanInput.parse(request.body);
     response.json(await service.updatePlan(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
@@ -121,25 +121,25 @@ export function createMaintenanceRouter(
   });
 
   router.post('/orders', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = createOrderInput.parse(request.body);
     response.status(201).json(await service.createOrder(response.locals.actor, input, response.locals.requestId));
   });
 
   router.patch('/orders/:id', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = updateOrderInput.parse(request.body);
     response.json(await service.updateOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.post('/orders/:id/complete', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = completeOrderInput.parse(request.body);
     response.json(await service.completeOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.post('/orders/:id/transition', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = transitionOrderInput.parse(request.body);
     response.json(await service.transitionOrder(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
@@ -154,13 +154,13 @@ export function createMaintenanceRouter(
   });
 
   router.post('/orders/:id/interventions', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = orderServiceInput.parse(request.body);
     response.status(201).json(await service.addIntervention(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.delete('/orders/:id/interventions/:interventionId', async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     response.json(await service.deleteIntervention(
       response.locals.actor,
       id.parse(request.params.id),
@@ -184,13 +184,13 @@ export function createMaintenanceRouter(
   });
 
   router.patch('/fault-reports/:id', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = updateFaultReportInput.parse(request.body);
     response.json(await service.updateFaultReport(response.locals.actor, id.parse(request.params.id), input, response.locals.requestId));
   });
 
   router.post('/fault-reports/create-order', body, async (request, response) => {
-    guardWeb(request, origins);
+    if (request.get('origin')) guardWeb(request, origins);
     const input = groupFaultsToOrderInput.parse(request.body);
     response.status(201).json(await service.createOrderFromFaults(response.locals.actor, input, response.locals.requestId));
   });

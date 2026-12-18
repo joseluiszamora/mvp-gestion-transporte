@@ -191,6 +191,30 @@ class AuthCubit extends Cubit<AuthState> {
     return _api.createFaultReport(access, body);
   }
 
+  Future<List<Json>> listMaintenanceOrders() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para consultar órdenes de trabajo.', network: true);
+    }
+    return _api.listMaintenanceOrders(access);
+  }
+
+  Future<List<Json>> listMaintenancePlans() async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para consultar planes preventivos.', network: true);
+    }
+    return _api.listMaintenancePlans(access);
+  }
+
+  Future<Json> transitionMaintenanceOrder(String id, Json body) async {
+    final access = accessToken;
+    if (access == null) {
+      throw const AuthProblem('Sin conexión para actualizar la orden.', network: true);
+    }
+    return _api.transitionMaintenanceOrder(access, id, body);
+  }
+
   Future<Json> tripLookups() async {
     final access = accessToken;
     if (access == null) {

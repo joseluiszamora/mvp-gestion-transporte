@@ -5,7 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../main.dart' show appThemeMode, setAppThemeMode;
 import '../vehicles/vehicle_screen.dart';
-import '../maintenance/fault_report_screen.dart';
+import '../maintenance/maintenance_screen.dart';
 import '../movements/movement_screen.dart';
 import '../sync/sync_screen.dart';
 import '../trips/trip_screen.dart';
@@ -99,12 +99,12 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
             ),
           if (canMaintenance)
             (
-              label: 'Fallas',
-              icon: Icons.report_problem_outlined,
-              selectedIcon: Icons.report_problem,
+              label: 'Manten.',
+              icon: Icons.build_outlined,
+              selectedIcon: Icons.build,
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) => FaultReportScreen(auth: cubit),
+                  builder: (_) => MaintenanceScreen(auth: cubit),
                 ),
               ),
             ),
@@ -456,12 +456,12 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute(
                                   builder: (_) =>
-                                      FaultReportScreen(auth: cubit),
+                                      MaintenanceScreen(auth: cubit),
                                 ),
                               );
                             },
-                      icon: const Icon(Icons.report_problem_outlined, size: 18),
-                      label: const Text('Reportar falla / avería'),
+                      icon: const Icon(Icons.build_outlined, size: 18),
+                      label: const Text('Mantenimientos y fallas'),
                     ),
                     const SizedBox(height: 8),
                   ],
