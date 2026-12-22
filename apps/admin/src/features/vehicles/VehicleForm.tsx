@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, RefreshCw, Save } from 'lucide-react';
+import { RefreshCw, Save } from 'lucide-react';
 import { Button } from '../../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
@@ -67,44 +66,27 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
 
   if (!types) {
     return (
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-6">
-          {failed ? (
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-muted-foreground">No se pudieron cargar los catálogos de vehículos.</p>
-              <Button variant="outline" size="sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>
-                <RefreshCw className="size-3.5" />
-                Reintentar
-              </Button>
-            </div>
-          ) : (
-            <p role="status" className="text-sm text-muted-foreground">Cargando tipos de vehículo y combustibles…</p>
-          )}
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            <ArrowLeft className="size-3.5" />
-            Cancelar
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+        {failed ? (
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted-foreground">No se pudieron cargar los catálogos de vehículos.</p>
+            <Button variant="outline" size="sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>
+              <RefreshCw className="size-3.5" />
+              Reintentar
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">Cargando tipos de vehículo y combustibles…</p>
+        )}
+        <Button variant="outline" size="sm" onClick={onCancel}>
+          Cancelar
+        </Button>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <div>
-          <CardTitle>{current ? `Editar vehículo · ${current.plate}` : 'Nuevo vehículo'}</CardTitle>
-          <CardDescription>
-            {current ? 'Actualiza los datos técnicos, compra o combustibles admitidos.' : 'Registra una nueva unidad en la flota de la empresa.'}
-          </CardDescription>
-        </div>
-        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={onCancel}>
-          <ArrowLeft className="size-3.5" />
-          Volver
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <form className="space-y-6" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+    <form className="space-y-5" onSubmit={(event) => void submit(event)} aria-busy={busy}>
           <fieldset className="space-y-4 rounded-lg border border-border p-4">
             <legend className="px-1.5 text-sm font-semibold text-foreground">Datos básicos</legend>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -160,7 +142,7 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
           </fieldset>
 
           <fieldset className="space-y-4 rounded-lg border border-border p-4">
-            <legend className="px-1.5 text-sm font-semibold text-foreground">Otros datos</legend>
+            <legend className="px-1.5 text-sm font-semibold text-foreground">Datos técnicos</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="vf-chassis">Chasis</Label>
@@ -178,7 +160,7 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
           </fieldset>
 
           <fieldset className="space-y-4 rounded-lg border border-border p-4">
-            <legend className="px-1.5 text-sm font-semibold text-foreground">Compra</legend>
+            <legend className="px-1.5 text-sm font-semibold text-foreground">Información de compra</legend>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="vf-purchaseAmount">Importe (BOB)</Label>
@@ -228,7 +210,5 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
   );
 }
