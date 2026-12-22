@@ -111,14 +111,31 @@ export function createVehicleFiles(db: PrismaClient, storage: PrivateStorage) {
           where: { companyId_id: { companyId, id: vehicleId } }, select: { photo: { select: storedView } },
         });
         if (!vehicle) throw missingVehicle();
-        return publishFile(storage, companyId, input, vehicle.photo, {
-          unavailable: photoUnavailable,
-          conflict: () => new VehicleError(409, 'VEHICLE_PHOTO_CONFLICT', 'Este vehículo ya tiene una foto diferente.'),
-        }, async (data) => {
-          const file = await tx.vehiclePhoto.create({ data: { ...data, companyId, vehicleId }, select: fileSummary });
-          await auditVehicle(tx, actor, 'VEHICLE_PHOTO_CREATED', 'vehicle-photo', file.id, requestId);
-          return file;
+        const existing = vehicle.photo;
+        if (existing && existing.checksum === input.digest && existing.mime === input.mime && existing.size === input.size) {
+          const stored = await storage.read(companyId, existing.id).catch(() => { throw photoUnavailable(); });
+          if (stored.equals(input.bytes)) {
+            return { created: false, file: { id: existing.id, mime: existing.mime, size: existing.size } };
+          }
+        }
+        const photoId = randomUUID();
+        await storage.write(companyId, photoId, input.bytes).catch(() => { throw photoUnavailable(); });
+        if (existing) {
+          await tx.vehiclePhoto.delete({ where: { companyId_vehicleId: { companyId, vehicleId } } });
+        }
+        const file = await tx.vehiclePhoto.create({
+          data: { id: photoId, companyId, vehicleId, mime: input.mime, size: input.size, checksum: input.digest },
+          select: fileSummary,
         });
+        await auditVehicle(
+          tx,
+          actor,
+          existing ? 'VEHICLE_PHOTO_UPDATED' : 'VEHICLE_PHOTO_CREATED',
+          'vehicle-photo',
+          file.id,
+          requestId,
+        );
+        return { created: !existing, file };
       });
     },
 

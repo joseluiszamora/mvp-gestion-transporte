@@ -82,90 +82,132 @@ function VehiclePhotoPanel({ vehicle, manage, onChange, fail, notify }: {
   vehicle: Vehicle; manage: boolean; onChange: () => Promise<void>;
   fail: (failure: unknown) => void; notify: (message: string) => void;
 }) {
-  const [preview, setPreview] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [url, setUrl] = useState<string>();
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const { id, plate } = vehicle;
+  const photoId = vehicle.photo?.id;
 
   useEffect(() => {
-    if (!preview) return;
+    if (!photoId) {
+      setUrl(undefined);
+      setLoadingPhoto(false);
+      return;
+    }
     let active = true;
     let objectUrl: string | undefined;
+    setLoadingPhoto(true);
     void vehicleApi.downloadPhoto(id).then((file) => {
       if (!active) return;
       objectUrl = URL.createObjectURL(file);
       setUrl(objectUrl);
     }).catch((failure: unknown) => {
       if (active) {
-        setPreview(false);
         setUrl(undefined);
         fail(failure);
       }
+    }).finally(() => {
+      if (active) setLoadingPhoto(false);
     });
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [fail, id, preview]);
+  }, [fail, id, photoId]);
 
   async function attach(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const file = new FormData(event.currentTarget).get('photo');
+    const form = event.currentTarget;
+    const file = new FormData(form).get('photo');
     if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) {
       fail(new ApiError(400, 'Selecciona una imagen de hasta 4 MiB.'));
       return;
     }
     setSaving(true);
     try {
+      const hadPhoto = Boolean(vehicle.photo);
       await vehicleApi.uploadPhoto(id, file);
+      form.reset();
+      setEditing(false);
       await onChange();
-      notify('Foto registrada.');
+      notify(hadPhoto ? 'Foto actualizada.' : 'Foto registrada.');
     } catch (failure) { fail(failure); }
     finally { setSaving(false); }
   }
 
   if (!vehicle.photo) {
-    return manage ? (
-      <form
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-4"
-        aria-busy={saving}
-        onSubmit={(event) => void attach(event)}
-      >
-        <div className="min-w-[220px] flex-1 space-y-1.5">
-          <Label htmlFor="vehicle-photo-upload">Foto del vehículo (JPG, PNG o WebP, máx. 4 MiB)</Label>
-          <Input id="vehicle-photo-upload" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} />
+    return (
+      <div className="space-y-3 rounded-lg border border-dashed border-border bg-muted/20 p-4">
+        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <Camera className="size-4" />
+          <span>Este vehículo aún no tiene fotografía registrada.</span>
         </div>
-        <Button type="submit" variant="outline" size="sm" disabled={saving}>
-          <Upload className="size-3.5" />
-          {saving ? 'Guardando…' : 'Adjuntar foto'}
-        </Button>
-      </form>
-    ) : null;
+        {manage && (
+          <form
+            className="flex flex-wrap items-end gap-3"
+            aria-busy={saving}
+            onSubmit={(event) => void attach(event)}
+          >
+            <div className="min-w-[220px] flex-1 space-y-1.5">
+              <Label htmlFor="vehicle-photo-upload">Foto del vehículo (JPG, PNG o WebP, máx. 4 MiB)</Label>
+              <Input id="vehicle-photo-upload" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} />
+            </div>
+            <Button type="submit" variant="outline" size="sm" disabled={saving}>
+              <Upload className="size-3.5" />
+              {saving ? 'Guardando…' : 'Subir foto'}
+            </Button>
+          </form>
+        )}
+      </div>
+    );
   }
 
   return (
     <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-medium">
           <Camera className="size-4 text-muted-foreground" />
           Fotografía del vehículo
         </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-expanded={preview}
-          onClick={() => {
-            if (preview) setUrl(undefined);
-            setPreview(!preview);
-          }}
-        >
-          {preview ? 'Ocultar foto' : 'Ver foto'}
-        </Button>
+        {manage && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={() => setEditing((current) => !current)}
+          >
+            <Pencil className="size-3.5" />
+            {editing ? 'Cancelar' : 'Cambiar foto'}
+          </Button>
+        )}
       </div>
-      {preview && (url
-        ? <img src={url} alt={`Foto del vehículo ${plate}`} className="block max-h-72 max-w-full rounded-lg border border-border object-contain" />
-        : <p role="status" className="text-sm text-muted-foreground">Cargando foto…</p>)}
+      {loadingPhoto && !url ? (
+        <p role="status" className="text-sm text-muted-foreground">Cargando foto…</p>
+      ) : url ? (
+        <img
+          src={url}
+          alt={`Foto del vehículo ${plate}`}
+          className="block max-h-72 w-full rounded-lg border border-border bg-background/60 object-contain"
+        />
+      ) : null}
+      {manage && editing && (
+        <form
+          className="flex flex-wrap items-end gap-3 border-t border-border pt-3"
+          aria-busy={saving}
+          onSubmit={(event) => void attach(event)}
+        >
+          <div className="min-w-[220px] flex-1 space-y-1.5">
+            <Label htmlFor="vehicle-photo-replace">Nueva foto (JPG, PNG o WebP, máx. 4 MiB)</Label>
+            <Input id="vehicle-photo-replace" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required disabled={saving} />
+          </div>
+          <Button type="submit" size="sm" disabled={saving}>
+            <Upload className="size-3.5" />
+            {saving ? 'Guardando…' : 'Guardar nueva foto'}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }
