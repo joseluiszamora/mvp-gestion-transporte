@@ -52,7 +52,14 @@ export const createVehicle = z.strictObject({
   fuelTypeIds: vehicle.fuelTypeIds.default([]),
 });
 export const patchVehicle = z.strictObject(vehicle).partial().refine((value) => Object.keys(value).length > 0);
-export const assignmentInput = z.strictObject({ userId: uuid });
+export const assignmentInput = z.strictObject({
+  userId: uuid,
+  assignedAt: date.optional(),
+});
+export const revokeAssignmentInput = z.strictObject({
+  revokedAt: date.optional(),
+  reason: z.string().trim().min(3, 'Indica el motivo de revocación (mín. 3 caracteres).').max(500),
+});
 
 export const documentInput = z.strictObject({
   id: uuid,

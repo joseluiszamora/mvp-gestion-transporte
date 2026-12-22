@@ -146,12 +146,12 @@ export function createVehicleService(db: PrismaClient) {
       await ownedVehicle(db, actor.companyId, id);
       return db.vehicleUser.findMany({
         where: { companyId: actor.companyId, vehicleId: id, id: cursor ? { gt: cursor } : undefined },
-        orderBy: { id: 'asc' }, take: limit + 1,
-        select: { id: true, userId: true, assignedAt: true, revokedAt: true, membership: { select: { user: { select: { name: true } } } } },
+        orderBy: [{ assignedAt: 'desc' }, { id: 'asc' }], take: limit + 1,
+        select: { id: true, userId: true, assignedAt: true, revokedAt: true, revokeReason: true, membership: { select: { user: { select: { name: true } } } } },
       });
     },
 
-    assign(actor: Actor, id: string, userId: string, requestId: string) {
+    assign(actor: Actor, id: string, userId: string, requestId: string, assignedAt?: Date) {
       return writeVehicle(db, actor, async (tx) => {
         const { companyId } = actor;
         await ownedVehicle(tx, companyId, id);
@@ -160,21 +160,32 @@ export function createVehicleService(db: PrismaClient) {
         }
         const current = await tx.vehicleUser.findFirst({ where: { companyId, vehicleId: id, userId, revokedAt: null } });
         if (current) return { row: current, created: false };
-        const row = await tx.vehicleUser.create({ data: { companyId, vehicleId: id, userId } });
+        const row = await tx.vehicleUser.create({
+          data: { companyId, vehicleId: id, userId, ...(assignedAt ? { assignedAt } : {}) },
+        });
         await auditVehicle(tx, actor, 'VEHICLE_ASSIGNED', 'vehicle-assignment', row.id, requestId);
         return { row, created: true };
       });
     },
 
-    revoke(actor: Actor, id: string, userId: string, requestId: string) {
+    revoke(actor: Actor, id: string, userId: string, requestId: string, input: { revokedAt?: Date; reason: string }) {
       return writeVehicle(db, actor, async (tx) => {
         const { companyId } = actor;
         await ownedVehicle(tx, companyId, id);
         const assignment = await tx.vehicleUser.findFirst({
-          where: { companyId, vehicleId: id, userId, revokedAt: null }, select: { id: true },
+          where: { companyId, vehicleId: id, userId, revokedAt: null }, select: { id: true, assignedAt: true },
         });
         if (!assignment) return;
-        await tx.vehicleUser.update({ where: { id: assignment.id, companyId }, data: { revokedAt: new Date() } });
+        const revokedAt = input.revokedAt ?? new Date();
+        const assignedDay = assignment.assignedAt.toISOString().slice(0, 10);
+        const revokedDay = revokedAt.toISOString().slice(0, 10);
+        if (revokedDay < assignedDay) {
+          throw invalid('La fecha de revocación no puede ser anterior a la fecha de asignación.');
+        }
+        await tx.vehicleUser.update({
+          where: { id: assignment.id, companyId },
+          data: { revokedAt, revokeReason: input.reason },
+        });
         await auditVehicle(tx, actor, 'VEHICLE_ASSIGNMENT_REVOKED', 'vehicle-assignment', assignment.id, requestId);
       });
     },

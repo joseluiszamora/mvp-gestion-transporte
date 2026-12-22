@@ -610,6 +610,20 @@ function Documents({ vehicleId, manage, fail, notify }: {
   );
 }
 
+function todayLaPaz() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/La_Paz',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function formatDateOnly(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return y && m && d ? `${d}/${m}/${y}` : iso.slice(0, 10);
+}
+
 function Assignments({ vehicleId, fail, notify }: {
   vehicleId: string; fail: (failure: unknown) => void; notify: (message: string) => void;
 }) {
@@ -617,34 +631,58 @@ function Assignments({ vehicleId, fail, notify }: {
   const assignments = usePage<Assignment>(load, fail);
   const drivers = usePage<Driver>(vehicleApi.drivers, fail);
   const [busy, setBusy] = useState(false);
+  const [revoking, setRevoking] = useState<Assignment | null>(null);
+  const [revokeDate, setRevokeDate] = useState(todayLaPaz);
+  const [revokeReason, setRevokeReason] = useState('');
 
-  async function change(userId: string, revoke: boolean) {
+  async function assign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const userId = String(data.get('userId') ?? '');
+    const assignedAt = String(data.get('assignedAt') ?? '').trim();
+    if (!userId || !assignedAt) return;
     setBusy(true);
     try {
-      if (revoke) await vehicleApi.revoke(vehicleId, userId);
-      else await vehicleApi.assign(vehicleId, userId);
+      await vehicleApi.assign(vehicleId, userId, assignedAt);
+      form.reset();
       await assignments.load();
-      notify(revoke ? 'Asignación revocada.' : 'Conductor asignado.');
+      notify('Conductor asignado.');
     } catch (error) { fail(error); }
     finally { setBusy(false); }
   }
 
-  function assign(event: FormEvent<HTMLFormElement>) {
+  async function confirmRevoke(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const userId = String(new FormData(form).get('userId') ?? '');
-    if (userId) void change(userId, false).then(() => form.reset());
+    if (!revoking) return;
+    const reason = revokeReason.trim();
+    if (reason.length < 3) {
+      fail(new ApiError(400, 'Indica el motivo de revocación (mínimo 3 caracteres).'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await vehicleApi.revoke(vehicleId, revoking.userId, {
+        revokedAt: revokeDate || undefined,
+        reason,
+      });
+      setRevoking(null);
+      setRevokeReason('');
+      await assignments.load();
+      notify('Asignación revocada.');
+    } catch (error) { fail(error); }
+    finally { setBusy(false); }
   }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Asignaciones de conductores</CardTitle>
-        <CardDescription>Conductores autorizados para operar y registrar movimientos en esta unidad.</CardDescription>
+        <CardDescription>Historial de conductores asignados a esta unidad, con fechas y motivo de revocación.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <form className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/20 p-4" onSubmit={assign} aria-busy={busy}>
-          <div className="min-w-[240px] flex-1 space-y-1.5">
+        <form className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/20 p-4" onSubmit={(event) => void assign(event)} aria-busy={busy}>
+          <div className="min-w-[220px] flex-1 space-y-1.5">
             <Label htmlFor="assign-driver">Conductor *</Label>
             <Select id="assign-driver" name="userId" required>
               <option value="">Selecciona un conductor</option>
@@ -653,12 +691,66 @@ function Assignments({ vehicleId, fail, notify }: {
               ))}
             </Select>
           </div>
+          <div className="w-44 space-y-1.5">
+            <Label htmlFor="assign-date">Fecha de asignación *</Label>
+            <Input id="assign-date" name="assignedAt" type="date" defaultValue={todayLaPaz()} required />
+          </div>
           <Button type="submit" disabled={busy || !drivers.rows.length}>
             <Plus className="size-4" />
             Asignar conductor
           </Button>
         </form>
         <More {...drivers} />
+
+        {revoking && (
+          <form
+            className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4"
+            onSubmit={(event) => void confirmRevoke(event)}
+            aria-busy={busy}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">
+                Revocar asignación de {revoking.membership.user.name}
+              </p>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setRevoking(null)}>
+                Cancelar
+              </Button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="revoke-date">Fecha de revocación *</Label>
+                <Input
+                  id="revoke-date"
+                  type="date"
+                  value={revokeDate}
+                  min={revoking.assignedAt.slice(0, 10)}
+                  onChange={(event) => setRevokeDate(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="revoke-reason">Motivo de revocación *</Label>
+                <Input
+                  id="revoke-reason"
+                  value={revokeReason}
+                  onChange={(event) => setRevokeReason(event.target.value)}
+                  placeholder="Ej. Reasignación a otra unidad, licencia o baja temporal"
+                  minLength={3}
+                  maxLength={500}
+                  required
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setRevoking(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="destructive" size="sm" disabled={busy}>
+                {busy ? 'Revocando…' : 'Confirmar revocación'}
+              </Button>
+            </div>
+          </form>
+        )}
 
         {!assignments.loading && !assignments.rows.length ? (
           <p className="py-4 text-center text-sm text-muted-foreground">Sin asignaciones registradas.</p>
@@ -667,6 +759,8 @@ function Assignments({ vehicleId, fail, notify }: {
             <TableHeader>
               <TableRow>
                 <TableHead>Conductor</TableHead>
+                <TableHead>Asignado</TableHead>
+                <TableHead>Revocado / Motivo</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Acción</TableHead>
               </TableRow>
@@ -675,6 +769,19 @@ function Assignments({ vehicleId, fail, notify }: {
               {assignments.rows.map((assignment) => (
                 <TableRow key={assignment.id}>
                   <TableCell className="font-medium">{assignment.membership.user.name}</TableCell>
+                  <TableCell className="whitespace-nowrap font-mono text-xs">{formatDateOnly(assignment.assignedAt)}</TableCell>
+                  <TableCell className="text-xs">
+                    {assignment.revokedAt ? (
+                      <div className="space-y-0.5">
+                        <span className="font-mono">{formatDateOnly(assignment.revokedAt)}</span>
+                        {assignment.revokeReason && (
+                          <p className="text-muted-foreground">{assignment.revokeReason}</p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <Badge variant={assignment.revokedAt ? 'secondary' : 'success'}>
                       {assignment.revokedAt ? 'Revocada' : 'Vigente'}
@@ -682,7 +789,16 @@ function Assignments({ vehicleId, fail, notify }: {
                   </TableCell>
                   <TableCell className="text-right">
                     {!assignment.revokedAt && (
-                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(assignment.userId, true)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setRevoking(assignment);
+                          setRevokeDate(todayLaPaz());
+                          setRevokeReason('');
+                        }}
+                      >
                         Revocar
                       </Button>
                     )}

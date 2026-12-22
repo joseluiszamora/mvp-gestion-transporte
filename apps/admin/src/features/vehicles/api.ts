@@ -31,7 +31,7 @@ export type Vehicle = {
 };
 
 export type Assignment = {
-  id: string; userId: string; assignedAt: string; revokedAt: string | null;
+  id: string; userId: string; assignedAt: string; revokedAt: string | null; revokeReason?: string | null;
   membership: { user: { name: string } };
 };
 export type Document = {
@@ -94,8 +94,10 @@ export const vehicleApi = {
   ),
   assignments: (id: string, cursor?: string) => authenticatedRequest<Page<Assignment>>(pathWithCursor(`/vehicles/${id}/assignments`, cursor)),
   drivers: (cursor?: string) => authenticatedRequest<Page<Driver>>(pathWithCursor('/vehicles/assignable-users', cursor)),
-  assign: (id: string, userId: string) => authenticatedRequest<unknown>(`/vehicles/${id}/assignments`, { body: { userId } }),
-  revoke: (id: string, userId: string) => authenticatedRequest<void>(`/vehicles/${id}/assignments/${userId}`, { method: 'DELETE' }),
+  assign: (id: string, userId: string, assignedAt?: string) =>
+    authenticatedRequest<unknown>(`/vehicles/${id}/assignments`, { body: { userId, ...(assignedAt ? { assignedAt } : {}) } }),
+  revoke: (id: string, userId: string, data: { revokedAt?: string; reason: string }) =>
+    authenticatedRequest<void>(`/vehicles/${id}/assignments/${userId}`, { method: 'DELETE', body: data }),
   documents: (id: string, cursor?: string) => authenticatedRequest<Page<Document>>(pathWithCursor(`/vehicles/${id}/documents`, cursor)),
   document: (id: string, data: Input) => authenticatedRequest<Document>(`/vehicles/${id}/documents`, { body: data }),
   uploadDocumentFile: (id: string, documentId: string, file: File) => authenticatedRequest<DocumentFile>(

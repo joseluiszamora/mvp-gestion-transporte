@@ -4,7 +4,7 @@ import { AuthError, authErrors, createManagementRouter, guardWeb, requireActor, 
 import type { AuthService } from '../auth/auth-service.js';
 import { maxFileSize } from './vehicle-files.js';
 import type { VehicleFiles } from './vehicle-files.js';
-import { assignmentInput, createVehicle, documentInput, odometerInput, patchVehicle, vehiclePermissions, vehicleStatus, voidOdometerInput } from './vehicle-input.js';
+import { assignmentInput, createVehicle, documentInput, odometerInput, patchVehicle, revokeAssignmentInput, vehiclePermissions, vehicleStatus, voidOdometerInput } from './vehicle-input.js';
 import { VehicleError } from './vehicle-repository.js';
 import type { VehicleService } from './vehicle-service.js';
 
@@ -60,13 +60,14 @@ export function createVehicleRouter(auth: AuthService, service: VehicleService, 
   });
   router.post('/:id/assignments', manage, body, async (request, response) => {
     guardWeb(request, origins);
-    const { userId } = assignmentInput.parse(request.body);
-    const result = await service.assign(response.locals.actor, id.parse(request.params.id), userId, response.locals.requestId);
+    const { userId, assignedAt } = assignmentInput.parse(request.body);
+    const result = await service.assign(response.locals.actor, id.parse(request.params.id), userId, response.locals.requestId, assignedAt);
     response.status(result.created ? 201 : 200).json(result.row);
   });
-  router.delete('/:id/assignments/:userId', manage, async (request, response) => {
+  router.delete('/:id/assignments/:userId', manage, body, async (request, response) => {
     guardWeb(request, origins);
-    await service.revoke(response.locals.actor, id.parse(request.params.id), id.parse(request.params.userId), response.locals.requestId);
+    const input = revokeAssignmentInput.parse(request.body);
+    await service.revoke(response.locals.actor, id.parse(request.params.id), id.parse(request.params.userId), response.locals.requestId, input);
     response.sendStatus(204);
   });
   router.get('/:id/documents', async (request, response) => {
