@@ -72,12 +72,16 @@ async function visibleVehicle(db: PrismaClient, actor: Actor, id: string, staffO
 
 export function createVehicleService(db: PrismaClient) {
   return {
-    async list(actor: Actor, query: Query & { status?: Prisma.EnumVehicleStatusFilter['equals']; search?: string }) {
+    async list(actor: Actor, query: Query & {
+      status?: Prisma.EnumVehicleStatusFilter['equals'];
+      ownershipType?: Prisma.EnumVehicleOwnershipFilter['equals'];
+      search?: string;
+    }) {
       const { staff, where } = await scopeVehicles(db, actor);
-      const { cursor, limit, status, search } = query;
+      const { cursor, limit, status, ownershipType, search } = query;
       const normalizedPlate = search?.toUpperCase().replace(/[\s-]/g, '');
       const rows = await db.vehicle.findMany({
-        where: { ...where, status, id: cursor ? { gt: cursor } : undefined,
+        where: { ...where, status, ownershipType, id: cursor ? { gt: cursor } : undefined,
           OR: search ? [
             ...(normalizedPlate ? [{ plate: { contains: normalizedPlate } }] : []),
             { code: { contains: search, mode: 'insensitive' } },

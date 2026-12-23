@@ -53,6 +53,9 @@ export function vehicleJson(vehicle: VehicleView, staff: boolean) {
     color: vehicle.color,
     capacityKg: vehicle.capacityKg?.toFixed(2) ?? null,
     status: vehicle.status,
+    ownershipType: vehicle.ownershipType,
+    ownerName: vehicle.ownerName,
+    ownerContact: vehicle.ownerContact,
     vehicleType: vehicle.vehicleType,
     photo: vehicle.photo,
     fuelTypes: vehicle.fuelTypes.map(({ fuelType }) => ({

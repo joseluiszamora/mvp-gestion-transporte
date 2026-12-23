@@ -7,6 +7,12 @@ export const vehicleStates = {
   OUT_OF_SERVICE: 'Fuera de servicio',
 } as const;
 
+export const vehicleOwnerships = {
+  OWN: 'Propio',
+  ASSOCIATED: 'Asociado',
+} as const;
+
+export type VehicleOwnership = keyof typeof vehicleOwnerships;
 export type VehicleStatus = keyof typeof vehicleStates;
 export type Vehicle = {
   id: string;
@@ -14,6 +20,9 @@ export type Vehicle = {
   plate: string;
   brand: string;
   model: string;
+  ownershipType: VehicleOwnership;
+  ownerName?: string | null;
+  ownerContact?: string | null;
   year: number | null;
   color: string | null;
   chassis?: string | null;
@@ -76,15 +85,17 @@ type Driver = { id: string; name: string; emailNormalized: string };
 type Page<T> = { data: T[]; nextCursor: string | null };
 type Input = Record<string, unknown>;
 
-function pathWithCursor(path: string, cursor?: string, search?: string) {
+function pathWithCursor(path: string, cursor?: string, search?: string, ownershipType?: VehicleOwnership) {
   const params = new URLSearchParams({ limit: '25' });
   if (cursor) params.set('cursor', cursor);
   if (search) params.set('search', search);
+  if (ownershipType) params.set('ownershipType', ownershipType);
   return `${path}?${params}`;
 }
 
 export const vehicleApi = {
-  list: (cursor?: string, search?: string) => authenticatedRequest<Page<Vehicle>>(pathWithCursor('/vehicles', cursor, search)),
+  list: (cursor?: string, search?: string, ownershipType?: VehicleOwnership) =>
+    authenticatedRequest<Page<Vehicle>>(pathWithCursor('/vehicles', cursor, search, ownershipType)),
   detail: (id: string) => authenticatedRequest<Vehicle>(`/vehicles/${encodeURIComponent(id)}`),
   uploadPhoto: (id: string, file: File) => authenticatedRequest<VehiclePhoto>(`/vehicles/${id}/photo`, { body: file }),
   downloadPhoto: (id: string) => authenticatedRequest<Blob>(`/vehicles/${id}/photo`, { download: true }),

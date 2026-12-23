@@ -568,10 +568,18 @@ enum VehicleStatus {
   OUT_OF_SERVICE
 }
 
+enum VehicleOwnership {
+  OWN
+  ASSOCIATED
+}
+
 model Vehicle {
   id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId          String               @map("company_id") @db.Uuid
   vehicleTypeId      String               @map("vehicle_type_id") @db.Uuid
+  ownershipType      VehicleOwnership     @default(OWN) @map("ownership_type")
+  ownerName          String?              @map("owner_name")
+  ownerContact       String?              @map("owner_contact")
   code               String
   plate              String
   brand              String

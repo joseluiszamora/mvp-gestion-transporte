@@ -16,9 +16,13 @@ export const date = z.iso.date()
   .transform((value) => new Date(`${value}T00:00:00.000Z`));
 const decimal = z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
 export const vehicleStatus = z.enum(['ACTIVE', 'MAINTENANCE', 'INACTIVE', 'OUT_OF_SERVICE']);
+export const vehicleOwnership = z.enum(['OWN', 'ASSOCIATED']);
 
 const vehicle = {
   vehicleTypeId: uuid,
+  ownershipType: vehicleOwnership,
+  ownerName: shortText.nullable(),
+  ownerContact: shortText.nullable(),
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,23}$/),
   plate: z.string().trim().max(40).transform((value) => value.toUpperCase().replace(/[\s-]/g, ''))
     .pipe(z.string().regex(/^[A-Z0-9]{3,16}$/)),
@@ -39,6 +43,9 @@ const vehicle = {
 
 export const createVehicle = z.strictObject({
   ...vehicle,
+  ownershipType: vehicleOwnership.default('OWN'),
+  ownerName: vehicle.ownerName.optional(),
+  ownerContact: vehicle.ownerContact.optional(),
   year: vehicle.year.optional(),
   color: vehicle.color.optional(),
   chassis: vehicle.chassis.optional(),

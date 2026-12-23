@@ -27,8 +27,8 @@ import { cn } from '../../lib/utils';
 import { ApiError, errorMessage } from '../auth/api';
 import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
-import { odometerSourceLabels, vehicleApi, vehicleStates } from './api';
-import type { Assignment, Document, OdometerSource, Reading, Vehicle, VehicleStatus } from './api';
+import { odometerSourceLabels, vehicleApi, vehicleOwnerships, vehicleStates } from './api';
+import type { Assignment, Document, OdometerSource, Reading, Vehicle, VehicleOwnership, VehicleStatus } from './api';
 import { VehicleForm } from './VehicleForm';
 
 type LoadPage<T> = (cursor?: string) => Promise<{ data: T[]; nextCursor: string | null }>;
@@ -235,7 +235,12 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Resumen de la unidad</span>
-          <Badge variant={statusBadgeVariant(vehicle.status)}>{vehicleStates[vehicle.status]}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant={vehicle.ownershipType === 'ASSOCIATED' ? 'warning' : 'outline'}>
+              {vehicleOwnerships[vehicle.ownershipType ?? 'OWN']}
+            </Badge>
+            <Badge variant={statusBadgeVariant(vehicle.status)}>{vehicleStates[vehicle.status]}</Badge>
+          </div>
         </div>
         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-border bg-muted/20 p-3">
@@ -256,13 +261,22 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
                 {[vehicle.capacityKg ? `${vehicle.capacityKg} kg` : null, vehicle.color].filter(Boolean).join(' · ') || '—'}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-muted/20 p-3">
-              <dt className="text-xs font-medium text-muted-foreground">Compra</dt>
-              <dd className="mt-1 font-medium">
-                {vehicle.purchaseAmount != null ? `Bs ${vehicle.purchaseAmount}` : '—'}
-                {vehicle.purchaseSupplier ? ` · ${vehicle.purchaseSupplier}` : ''}
-              </dd>
-            </div>
+            {vehicle.ownershipType === 'ASSOCIATED' ? (
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <dt className="text-xs font-medium text-muted-foreground">Propietario asociado</dt>
+                <dd className="mt-1 font-medium">
+                  {[vehicle.ownerName, vehicle.ownerContact].filter(Boolean).join(' · ') || '—'}
+                </dd>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <dt className="text-xs font-medium text-muted-foreground">Compra</dt>
+                <dd className="mt-1 font-medium">
+                  {vehicle.purchaseAmount != null ? `Bs ${vehicle.purchaseAmount}` : '—'}
+                  {vehicle.purchaseSupplier ? ` · ${vehicle.purchaseSupplier}` : ''}
+                </dd>
+              </div>
+            )}
           </dl>
 
           {vehicle.notes && (
@@ -808,6 +822,7 @@ export function VehiclePanel({ manage, staff, onExpired }: {
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [ownershipFilter, setOwnershipFilter] = useState<VehicleOwnership | ''>('');
   const [selected, setSelected] = useState<Vehicle>();
   const [editing, setEditing] = useState(false);
 
@@ -821,7 +836,10 @@ export function VehiclePanel({ manage, staff, onExpired }: {
     setMessage(text);
   }, []);
 
-  const load = useCallback((cursor?: string) => vehicleApi.list(cursor, search), [search]);
+  const load = useCallback(
+    (cursor?: string) => vehicleApi.list(cursor, search, ownershipFilter || undefined),
+    [search, ownershipFilter],
+  );
   const items = usePage<Vehicle>(load, fail);
 
   async function save(data: Record<string, unknown>) {
@@ -911,13 +929,23 @@ export function VehiclePanel({ manage, staff, onExpired }: {
                     className="pl-9"
                   />
                 </div>
+                <Select
+                  aria-label="Filtrar por propiedad"
+                  value={ownershipFilter}
+                  onChange={(event) => setOwnershipFilter(event.target.value as VehicleOwnership | '')}
+                  className="w-40"
+                >
+                  <option value="">Todos</option>
+                  <option value="OWN">Propios</option>
+                  <option value="ASSOCIATED">Asociados</option>
+                </Select>
                 <Button type="submit" variant="secondary" size="sm">Buscar</Button>
-                {search && (
+                {(search || ownershipFilter) && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => { setSearchInput(''); setSearch(''); }}
+                    onClick={() => { setSearchInput(''); setSearch(''); setOwnershipFilter(''); }}
                   >
                     <X className="size-3.5" />
                     Limpiar
@@ -951,6 +979,7 @@ export function VehiclePanel({ manage, staff, onExpired }: {
                       <TableHead>Placa / Código</TableHead>
                       <TableHead>Vehículo</TableHead>
                       <TableHead>Tipo</TableHead>
+                      <TableHead>Propiedad</TableHead>
                       <TableHead>Kilometraje</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
@@ -968,6 +997,14 @@ export function VehiclePanel({ manage, staff, onExpired }: {
                           {item.year && <div className="text-xs text-muted-foreground">{item.year}</div>}
                         </TableCell>
                         <TableCell className="text-muted-foreground">{item.vehicleType.name}</TableCell>
+                        <TableCell>
+                          <Badge variant={item.ownershipType === 'ASSOCIATED' ? 'warning' : 'outline'}>
+                            {vehicleOwnerships[item.ownershipType ?? 'OWN']}
+                          </Badge>
+                          {item.ownershipType === 'ASSOCIATED' && item.ownerName && (
+                            <div className="mt-0.5 text-xs text-muted-foreground">{item.ownerName}</div>
+                          )}
+                        </TableCell>
                         <TableCell className="font-mono text-sm">
                           {item.latestOdometer ? `${kmFormat.format(item.latestOdometer.km)} km` : '—'}
                         </TableCell>

@@ -4,7 +4,7 @@ import { AuthError, authErrors, createManagementRouter, guardWeb, requireActor, 
 import type { AuthService } from '../auth/auth-service.js';
 import { maxFileSize } from './vehicle-files.js';
 import type { VehicleFiles } from './vehicle-files.js';
-import { assignmentInput, createVehicle, documentInput, odometerInput, patchVehicle, revokeAssignmentInput, vehiclePermissions, vehicleStatus, voidOdometerInput } from './vehicle-input.js';
+import { assignmentInput, createVehicle, documentInput, odometerInput, patchVehicle, revokeAssignmentInput, vehicleOwnership, vehiclePermissions, vehicleStatus, voidOdometerInput } from './vehicle-input.js';
 import { VehicleError } from './vehicle-repository.js';
 import type { VehicleService } from './vehicle-service.js';
 
@@ -14,7 +14,7 @@ const page = {
   cursor: id.optional(),
 };
 const pagination = z.strictObject(page);
-const filters = z.strictObject({ ...page, status: vehicleStatus.optional(), search: z.string().trim().min(1).max(40).optional() });
+const filters = z.strictObject({ ...page, status: vehicleStatus.optional(), ownershipType: vehicleOwnership.optional(), search: z.string().trim().min(1).max(40).optional() });
 
 function paged<T extends { id: string }>(rows: T[], limit: number) {
   const data = rows.slice(0, limit);

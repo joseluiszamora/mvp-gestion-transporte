@@ -7,8 +7,8 @@ import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
 import { catalogApi } from '../catalogs/api';
 import type { Entry } from '../catalogs/api';
-import { vehicleStates } from './api';
-import type { Vehicle } from './api';
+import { vehicleOwnerships, vehicleStates } from './api';
+import type { Vehicle, VehicleOwnership } from './api';
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
@@ -20,6 +20,7 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
 }) {
   const [types, setTypes] = useState<Entry[]>();
   const [fuels, setFuels] = useState<Entry[]>([]);
+  const [ownershipType, setOwnershipType] = useState<VehicleOwnership>(current?.ownershipType ?? 'OWN');
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -45,11 +46,24 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
     const form = new FormData(event.currentTarget);
     const data: Record<string, unknown> = {
       code: text(form, 'code'), plate: text(form, 'plate'), brand: text(form, 'brand'), model: text(form, 'model'),
-      vehicleTypeId: text(form, 'vehicleTypeId'), status: text(form, 'status'), fuelTypeIds: form.getAll('fuelTypeIds'),
+      vehicleTypeId: text(form, 'vehicleTypeId'), status: text(form, 'status'), ownershipType, fuelTypeIds: form.getAll('fuelTypeIds'),
       year: text(form, 'year') ? Number(text(form, 'year')) : null,
     };
-    for (const field of ['color', 'chassis', 'engine', 'capacityKg', 'purchasedOn', 'purchaseAmount', 'purchaseSupplier', 'notes']) {
+    for (const field of ['color', 'chassis', 'engine', 'capacityKg', 'notes']) {
       data[field] = text(form, field) || null;
+    }
+    if (ownershipType === 'ASSOCIATED') {
+      data.ownerName = text(form, 'ownerName') || null;
+      data.ownerContact = text(form, 'ownerContact') || null;
+      data.purchasedOn = null;
+      data.purchaseAmount = null;
+      data.purchaseSupplier = null;
+    } else {
+      data.ownerName = null;
+      data.ownerContact = null;
+      data.purchasedOn = text(form, 'purchasedOn') || null;
+      data.purchaseAmount = text(form, 'purchaseAmount') || null;
+      data.purchaseSupplier = text(form, 'purchaseSupplier') || null;
     }
     setBusy(true);
     try {
@@ -97,6 +111,19 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
               <div className="space-y-1.5">
                 <Label htmlFor="vf-plate">Placa *</Label>
                 <Input id="vf-plate" name="plate" required maxLength={40} placeholder="Ej. 1234-ABC" defaultValue={current?.plate} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vf-ownership">Propiedad *</Label>
+                <Select
+                  id="vf-ownership"
+                  name="ownershipType"
+                  value={ownershipType}
+                  onChange={(event) => setOwnershipType(event.target.value as VehicleOwnership)}
+                >
+                  {Object.entries(vehicleOwnerships).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="vf-status">Estado *</Label>
@@ -159,23 +186,51 @@ export function VehicleForm({ current, onSave, onCancel, onError }: {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-4 rounded-lg border border-border p-4">
-            <legend className="px-1.5 text-sm font-semibold text-foreground">Información de compra</legend>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="vf-purchaseAmount">Importe (BOB)</Label>
-                <Input id="vf-purchaseAmount" name="purchaseAmount" inputMode="decimal" placeholder="0.00" defaultValue={current?.purchaseAmount ?? ''} />
+          {ownershipType === 'ASSOCIATED' ? (
+            <fieldset className="space-y-4 rounded-lg border border-border p-4">
+              <legend className="px-1.5 text-sm font-semibold text-foreground">Propietario asociado</legend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="vf-ownerName">Propietario o empresa asociada</Label>
+                  <Input
+                    id="vf-ownerName"
+                    name="ownerName"
+                    maxLength={120}
+                    placeholder="Ej. Transportes Morales / Juan Pérez"
+                    defaultValue={current?.ownerName ?? ''}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="vf-ownerContact">Contacto / Teléfono</Label>
+                  <Input
+                    id="vf-ownerContact"
+                    name="ownerContact"
+                    maxLength={120}
+                    placeholder="Ej. 70123456"
+                    defaultValue={current?.ownerContact ?? ''}
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="vf-purchasedOn">Fecha</Label>
-                <Input id="vf-purchasedOn" name="purchasedOn" type="date" defaultValue={current?.purchasedOn ?? ''} />
+            </fieldset>
+          ) : (
+            <fieldset className="space-y-4 rounded-lg border border-border p-4">
+              <legend className="px-1.5 text-sm font-semibold text-foreground">Información de compra</legend>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="vf-purchaseAmount">Importe (BOB)</Label>
+                  <Input id="vf-purchaseAmount" name="purchaseAmount" inputMode="decimal" placeholder="0.00" defaultValue={current?.purchaseAmount ?? ''} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="vf-purchasedOn">Fecha</Label>
+                  <Input id="vf-purchasedOn" name="purchasedOn" type="date" defaultValue={current?.purchasedOn ?? ''} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="vf-purchaseSupplier">Proveedor</Label>
+                  <Input id="vf-purchaseSupplier" name="purchaseSupplier" maxLength={120} placeholder="Nombre del proveedor" defaultValue={current?.purchaseSupplier ?? ''} />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="vf-purchaseSupplier">Proveedor</Label>
-                <Input id="vf-purchaseSupplier" name="purchaseSupplier" maxLength={120} placeholder="Nombre del proveedor" defaultValue={current?.purchaseSupplier ?? ''} />
-              </div>
-            </div>
-          </fieldset>
+            </fieldset>
+          )}
 
           <fieldset className="space-y-2.5 rounded-lg border border-border p-4">
             <legend className="px-1.5 text-sm font-semibold text-foreground">Combustibles admitidos</legend>
