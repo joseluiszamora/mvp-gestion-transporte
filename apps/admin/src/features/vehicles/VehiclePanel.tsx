@@ -232,24 +232,12 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
 
   return (
     <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex flex-wrap items-center gap-2.5 text-xl">
-                <span>{vehicle.brand} {vehicle.model}</span>
-                <Badge variant="outline" className="font-mono text-xs">{vehicle.plate}</Badge>
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Código {vehicle.code} · {vehicle.vehicleType.name}
-                {vehicle.year ? ` · ${vehicle.year}` : ''}
-              </CardDescription>
-            </div>
-            <Badge variant={statusBadgeVariant(vehicle.status)}>{vehicleStates[vehicle.status]}</Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Resumen de la unidad</span>
+          <Badge variant={statusBadgeVariant(vehicle.status)}>{vehicleStates[vehicle.status]}</Badge>
+        </div>
+        <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-border bg-muted/20 p-3">
               <dt className="text-xs font-medium text-muted-foreground">Kilometraje actual</dt>
               <dd className="mt-1 text-base font-semibold">
@@ -285,8 +273,7 @@ function VehicleDetails({ vehicle, manage, staff, onChange, fail, notify }: {
           )}
 
           <VehiclePhotoPanel vehicle={vehicle} manage={manage} onChange={onChange} fail={fail} notify={notify} />
-        </CardContent>
-      </Card>
+      </div>
 
       {tabs.length > 1 && (
         <div className="flex flex-wrap gap-1.5 border-b border-border pb-2" role="tablist" aria-label="Secciones del vehículo">
@@ -1047,7 +1034,7 @@ export function VehiclePanel({ manage, staff, onExpired }: {
         open={Boolean(selected) && !editing}
         onClose={() => setSelected(undefined)}
         title={selected ? `${selected.plate} · ${selected.brand} ${selected.model}` : 'Detalle del vehículo'}
-        description={selected ? `Código ${selected.code} · ${selected.vehicleType.name}` : undefined}
+        description={selected ? `Código ${selected.code} · ${selected.vehicleType.name}${selected.year ? ` · ${selected.year}` : ''}` : undefined}
         className="max-h-[90dvh] max-w-4xl overflow-y-auto"
       >
         {selected && !editing && (
